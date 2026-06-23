@@ -1,0 +1,72 @@
+<div class="cli-container">
+  <!-- CLI Header -->
+  <div class="cli-header">
+    <div class="cli-title">
+      <span class="cli-icon">$</span>
+      <span class="cli-text">Container Shell</span>
+      <span class="cli-container-id" *ngIf="containerId">{{ containerId | slice:0:12 }}</span>
+    </div>
+    <div class="cli-controls">
+      <button mat-icon-button (click)="clearHistory()" matTooltip="Clear History">
+        <mat-icon>clear_all</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- CLI Terminal -->
+  <div class="cli-terminal" #terminal>
+    <!-- Command History -->
+    <div *ngFor="let entry of commandHistory; let i = index" class="cli-history-entry">
+      <div class="cli-command-line">
+        <span class="cli-prompt">$</span>
+        <span class="cli-command">{{ entry.command }}</span>
+      </div>
+      <div class="cli-output" [ngClass]="entry.success ? 'success' : 'error'">
+        <div *ngFor="let line of entry.output" class="cli-line">
+          <span class="cli-line-content">{{ line }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Current Command Input -->
+    <div class="cli-input-line">
+      <span class="cli-prompt">$</span>
+      <input 
+        #commandInput
+        class="cli-input" 
+        [(ngModel)]="currentCommand" 
+        (keydown.enter)="executeCommand()"
+        (keydown.up)="navigateHistory(-1)"
+        (keydown.down)="navigateHistory(1)"
+        [placeholder]="containerId ? 'ls -la' : 'Select a container first'"
+        [disabled]="!containerId"
+        autocomplete="off"
+      >
+    </div>
+  </div>
+
+  <!-- Quick Commands -->
+  <div class="cli-quick-commands" *ngIf="containerId">
+    <span class="quick-label">Quick Commands:</span>
+    <button mat-stroked-button (click)="executeQuickCommand('ls -la')" class="quick-btn">
+      ls -la
+    </button>
+    <button mat-stroked-button (click)="executeQuickCommand('pwd')" class="quick-btn">
+      pwd
+    </button>
+    <button mat-stroked-button (click)="executeQuickCommand('whoami')" class="quick-btn">
+      whoami
+    </button>
+    <button mat-stroked-button (click)="executeQuickCommand('cat /etc/os-release')" class="quick-btn">
+      cat /etc/os-release
+    </button>
+    <button mat-stroked-button (click)="executeQuickCommand('ps aux')" class="quick-btn">
+      ps aux
+    </button>
+  </div>
+  
+  <!-- No Container Selected -->
+  <div class="cli-no-container" *ngIf="!containerId">
+    <span class="no-container-text">Select a container from the Files tab to execute commands inside it</span>
+  </div>
+</div>

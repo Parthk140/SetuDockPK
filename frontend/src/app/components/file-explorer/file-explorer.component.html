@@ -1,0 +1,371 @@
+<div class="file-explorer" (click)="hideContextMenu()">
+  <!-- Container Selection (when not embedded) -->
+  <div class="container-selector" *ngIf="!containerId">
+    <mat-card>
+      <mat-card-header>
+        <mat-card-title>Select Container</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <mat-form-field appearance="outline" class="container-field">
+          <mat-label>Container</mat-label>
+          <mat-select [(value)]="containerId" (selectionChange)="onContainerChange()">
+            <mat-option *ngFor="let c of containers" [value]="c.id">
+              <div class="container-option">
+                <span class="container-name">{{ c.name || 'Unnamed' }}</span>
+                <span class="container-id">{{ c.id | slice:0:12 }}</span>
+                <mat-chip class="status-chip" [ngClass]="getStatusClass(c.status)">
+                  {{ c.status }}
+                </mat-chip>
+              </div>
+            </mat-option>
+          </mat-select>
+        </mat-form-field>
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <!-- Main File Explorer -->
+  <div class="explorer-main" *ngIf="containerId">
+    <!-- Windows 11 Style Toolbar -->
+    <div class="explorer-toolbar">
+      <div class="toolbar-left">
+        <button mat-icon-button 
+                [disabled]="historyIndex <= 0" 
+                (click)="back()" 
+                matTooltip="Back">
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+        <button mat-icon-button 
+                [disabled]="historyIndex >= pathHistory.length - 1" 
+                (click)="forward()" 
+                matTooltip="Forward">
+          <mat-icon>arrow_forward</mat-icon>
+        </button>
+        <button mat-icon-button 
+                [disabled]="path === '/'" 
+                (click)="up()" 
+                matTooltip="Up">
+          <mat-icon>arrow_upward</mat-icon>
+        </button>
+        <button mat-icon-button 
+                (click)="refresh()" 
+                matTooltip="Refresh">
+          <mat-icon>refresh</mat-icon>
+        </button>
+      </div>
+
+      <div class="toolbar-center">
+        <!-- Breadcrumb Navigation -->
+        <div class="breadcrumb-nav">
+          <button *ngFor="let crumb of breadcrumbs; let i = index" 
+                  class="breadcrumb-item"
+                  (click)="navigateToBreadcrumb(i)"
+                  [class.active]="i === breadcrumbs.length - 1">
+            <mat-icon *ngIf="i === 0">home</mat-icon>
+            <span *ngIf="i > 0">{{ crumb }}</span>
+            <mat-icon *ngIf="i < breadcrumbs.length - 1" class="breadcrumb-separator">chevron_right</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <div class="toolbar-right">
+        <button mat-icon-button 
+                (click)="toggleViewMode()" 
+                [matTooltip]="viewMode === 'grid' ? 'List View' : 'Grid View'">
+          <mat-icon>{{ viewMode === 'grid' ? 'view_list' : 'view_module' }}</mat-icon>
+        </button>
+        <button mat-icon-button 
+                (click)="toggleHidden()" 
+                [matTooltip]="showHidden ? 'Hide Hidden Files' : 'Show Hidden Files'">
+          <mat-icon>{{ showHidden ? 'visibility' : 'visibility_off' }}</mat-icon>
+        </button>
+        <button mat-icon-button 
+                (click)="toggleProperties()" 
+                [matTooltip]="showProperties ? 'Hide Properties' : 'Show Properties'">
+          <mat-icon>info</mat-icon>
+        </button>
+      </div>
+    </div>
+
+    <!-- Action Bar -->
+    <div class="action-bar">
+      <button mat-raised-button 
+              color="primary" 
+              (click)="uploadFile()"
+              matTooltip="Upload File">
+        <mat-icon>upload</mat-icon>
+        Upload
+      </button>
+      <button mat-raised-button 
+              (click)="createFolder()"
+              matTooltip="New Folder">
+        <mat-icon>create_new_folder</mat-icon>
+        New Folder
+      </button>
+      <button mat-raised-button 
+              *ngIf="selectedEntry && !selectedEntry.directory"
+              (click)="startEditing()"
+              [disabled]="!files.isEditable(selectedEntry.path)"
+              matTooltip="Edit File">
+        <mat-icon>edit</mat-icon>
+        Edit
+      </button>
+      <button mat-raised-button 
+              *ngIf="selectedEntry"
+              (click)="downloadFile(selectedEntry)"
+              matTooltip="Download">
+        <mat-icon>download</mat-icon>
+        Download
+      </button>
+      <button mat-raised-button 
+              color="warn"
+              *ngIf="selectedEntry"
+              (click)="deleteFile(selectedEntry)"
+              matTooltip="Delete">
+        <mat-icon>delete</mat-icon>
+        Delete
+      </button>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="explorer-content">
+      <!-- File List Pane -->
+      <div class="file-pane" [class.with-properties]="showProperties">
+        <div class="file-list-header">
+          <div class="header-item name-header">
+            <mat-icon>sort</mat-icon>
+            Name
+          </div>
+          <div class="header-item size-header">Size</div>
+          <div class="header-item date-header">Modified</div>
+        </div>
+
+        <div class="file-list" 
+             (contextmenu)="onRightClick($event)"
+             (click)="hideContextMenu()">
+          <!-- Loading State -->
+          <div class="loading-state" *ngIf="loading">
+            <mat-spinner diameter="30"></mat-spinner>
+            <span>Loading files...</span>
+          </div>
+
+          <!-- Empty State -->
+          <div class="empty-state" *ngIf="!loading && entries.length === 0">
+            <mat-icon class="empty-icon">folder_open</mat-icon>
+            <h3>This folder is empty</h3>
+            <p>Upload files or create folders to get started</p>
+            <button mat-raised-button color="primary" (click)="uploadFile()">
+              <mat-icon>upload</mat-icon>
+              Upload Files
+            </button>
+          </div>
+
+          <!-- File Items -->
+          <div class="file-item" 
+               *ngFor="let entry of entries; trackBy: trackByPath"
+               [class.selected]="selectedEntries.has(entry.path)"
+               [class.directory]="entry.directory"
+               (click)="onEntryClick(entry, $event)"
+               (dblclick)="onEntryDoubleClick(entry)"
+               (contextmenu)="onRightClick($event, entry)">
+            
+            <div class="file-icon">
+              <mat-icon [class.directory-icon]="entry.directory">{{ getFileIcon(entry) }}</mat-icon>
+            </div>
+            
+            <div class="file-info">
+              <div class="file-name" [title]="entry.name">{{ entry.name }}</div>
+              <div class="file-details">
+                <span class="file-size" *ngIf="!entry.directory">{{ formatFileSize(entry.size) }}</span>
+                <span class="file-date" *ngIf="entry.modified">{{ formatDate(entry.modified) }}</span>
+              </div>
+            </div>
+            
+            <div class="file-actions">
+              <button mat-icon-button 
+                      *ngIf="!entry.directory"
+                      (click)="downloadFile(entry); $event.stopPropagation()"
+                      matTooltip="Download">
+                <mat-icon>download</mat-icon>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- File Viewer/Editor Pane -->
+      <div class="viewer-pane" *ngIf="currentFile">
+        <div class="viewer-header">
+          <div class="file-info">
+            <mat-icon>{{ getFileIcon(currentFile) }}</mat-icon>
+            <div class="file-details">
+              <span class="file-name">{{ currentFile.name }}</span>
+              <span class="file-path">{{ currentFile.path }}</span>
+            </div>
+          </div>
+          <div class="viewer-actions">
+            <button mat-icon-button 
+                    *ngIf="files.isEditable(currentFile.path)"
+                    (click)="startEditing()"
+                    [disabled]="isEditing"
+                    matTooltip="Edit">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button 
+                    *ngIf="isEditing"
+                    (click)="saveFile()"
+                    matTooltip="Save">
+              <mat-icon>save</mat-icon>
+            </button>
+            <button mat-icon-button 
+                    *ngIf="isEditing"
+                    (click)="cancelEditing()"
+                    matTooltip="Cancel">
+              <mat-icon>close</mat-icon>
+            </button>
+            <button mat-icon-button 
+                    (click)="downloadFile(currentFile)"
+                    matTooltip="Download">
+              <mat-icon>download</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="file-content">
+          <!-- Loading State -->
+          <div class="loading-state" *ngIf="loading">
+            <mat-spinner diameter="30"></mat-spinner>
+            <span>Loading file...</span>
+          </div>
+
+          <!-- File Content -->
+          <div class="content-viewer" *ngIf="!loading">
+            <!-- Read-only view -->
+            <pre class="file-content-readonly" 
+                 *ngIf="!isEditing && fileContent"
+                 [class]="'language-' + fileLanguage">{{ fileContent }}</pre>
+            
+            <!-- Editable view -->
+            <textarea class="file-content-editable"
+                      *ngIf="isEditing"
+                      [(ngModel)]="editedContent"
+                      [placeholder]="'Edit ' + currentFile.name"
+                      rows="20"></textarea>
+
+            <!-- Empty state -->
+            <div class="empty-content" *ngIf="!fileContent">
+              <mat-icon>description</mat-icon>
+              <p>File is empty or could not be loaded</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Properties Pane -->
+      <div class="properties-pane" *ngIf="showProperties && selectedEntry">
+        <div class="properties-header">
+          <h3>Properties</h3>
+          <button mat-icon-button (click)="toggleProperties()">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        
+        <div class="properties-content">
+          <div class="property-group">
+            <h4>General</h4>
+            <div class="property-item">
+              <span class="property-label">Name:</span>
+              <span class="property-value">{{ selectedEntry.name }}</span>
+            </div>
+            <div class="property-item">
+              <span class="property-label">Type:</span>
+              <span class="property-value">{{ selectedEntry.directory ? 'Folder' : 'File' }}</span>
+            </div>
+            <div class="property-item" *ngIf="selectedEntry.size">
+              <span class="property-label">Size:</span>
+              <span class="property-value">{{ formatFileSize(selectedEntry.size) }}</span>
+            </div>
+            <div class="property-item" *ngIf="selectedEntry.modified">
+              <span class="property-label">Modified:</span>
+              <span class="property-value">{{ formatDate(selectedEntry.modified) }}</span>
+            </div>
+            <div class="property-item" *ngIf="selectedEntry.permissions">
+              <span class="property-label">Permissions:</span>
+              <span class="property-value">{{ selectedEntry.permissions }}</span>
+            </div>
+          </div>
+
+          <div class="property-group" *ngIf="!selectedEntry.directory">
+            <h4>File Details</h4>
+            <div class="property-item">
+              <span class="property-label">Extension:</span>
+              <span class="property-value">{{ selectedEntry.name.split('.').pop() || 'None' }}</span>
+            </div>
+            <div class="property-item">
+              <span class="property-label">Language:</span>
+              <span class="property-value">{{ files.getFileLanguage(selectedEntry.path) }}</span>
+            </div>
+            <div class="property-item">
+              <span class="property-label">Editable:</span>
+              <span class="property-value">{{ files.isEditable(selectedEntry.path) ? 'Yes' : 'No' }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- No File Selected State -->
+      <div class="no-selection" *ngIf="!currentFile">
+        <div class="no-selection-content">
+          <mat-icon>description</mat-icon>
+          <h3>No file selected</h3>
+          <p>Click on a file to view its contents</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input -->
+  <input #fileInput 
+         type="file" 
+         style="display: none" 
+         (change)="onFileSelected($event)">
+
+  <!-- Context Menu -->
+  <div class="context-menu" 
+       *ngIf="contextMenuVisible"
+       [style.left.px]="contextMenuX"
+       [style.top.px]="contextMenuY"
+       (click)="$event.stopPropagation()">
+    <div class="context-menu-item" 
+         *ngIf="selectedEntry && !selectedEntry.directory"
+         (click)="startEditing(); hideContextMenu()">
+      <mat-icon>edit</mat-icon>
+      <span>Edit</span>
+    </div>
+    <div class="context-menu-item" 
+         *ngIf="selectedEntry"
+         (click)="downloadFile(selectedEntry); hideContextMenu()">
+      <mat-icon>download</mat-icon>
+      <span>Download</span>
+    </div>
+    <div class="context-menu-item" 
+         *ngIf="selectedEntry"
+         (click)="deleteFile(selectedEntry); hideContextMenu()">
+      <mat-icon>delete</mat-icon>
+      <span>Delete</span>
+    </div>
+    <div class="context-menu-divider"></div>
+    <div class="context-menu-item" 
+         (click)="createFolder(); hideContextMenu()">
+      <mat-icon>create_new_folder</mat-icon>
+      <span>New Folder</span>
+    </div>
+    <div class="context-menu-item" 
+         (click)="uploadFile(); hideContextMenu()">
+      <mat-icon>upload</mat-icon>
+      <span>Upload File</span>
+    </div>
+  </div>
+</div>
+
+

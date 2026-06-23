@@ -1,0 +1,105 @@
+.restart-dialog {
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 16px;
+    
+    .restart-icon {
+      font-size: 32px;
+      width: 32px;
+      height: 32px;
+      
+      &.icon-ai {
+        color: #9c27b0;
+      }
+      
+      &.icon-docker {
+        color: #1976d2;
+      }
+      
+      &.icon-both {
+        color: #ff9800;
+      }
+    }
+    
+    h2 {
+      margin: 0;
+      color: #333;
+      font-size: 1.5rem;
+      font-weight: 500;
+    }
+  }
+  
+  .restart-message {
+    font-size: 1rem;
+    color: #555;
+    margin: 0 0 16px 0;
+    line-height: 1.5;
+  }
+  
+  .restart-info {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 16px;
+    background-color: #f5f5f5;
+    border-radius: 8px;
+    border-left: 4px solid #ff9800;
+    
+    .info-icon {
+      color: #ff9800;
+      margin-top: 2px;
+    }
+    
+    p {
+      margin: 0;
+      font-size: 0.9rem;
+      color: #666;
+      line-height: 1.4;
+    }
+  }
+  
+  mat-dialog-actions {
+    margin-top: 24px;
+    padding: 0;
+    
+    .cancel-button {
+      margin-right: 8px;
+    }
+    
+    .restart-button {
+      mat-icon {
+        margin-right: 8px;
+      }
+    }
+  }
+}
+
+// Dark theme support
+@media (prefers-color-scheme: dark) {
+  .restart-dialog {
+    .dialog-header {
+      h2 {
+        color: #e0e0e0;
+      }
+    }
+    
+    .restart-message {
+      color: #bdbdbd;
+    }
+    
+    .restart-info {
+      background-color: #424242;
+      border-left-color: #ffb74d;
+      
+      .info-icon {
+        color: #ffb74d;
+      }
+      
+      p {
+        color: #bdbdbd;
+      }
+    }
+  }
+}

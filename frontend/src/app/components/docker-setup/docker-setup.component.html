@@ -1,0 +1,179 @@
+<div class="docker-setup-container">
+  <div class="header" *ngIf="systemInfo?.setupRequired === true">
+    <h2>🐳 Docker Setup</h2>
+    <p class="subtitle">Automatic WSL2 + Docker Engine Setup</p>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="loading-container">
+    <mat-spinner diameter="40"></mat-spinner>
+    <p>Checking system status...</p>
+  </div>
+
+  <!-- Setup Instructions -->
+  <div *ngIf="!loading && systemInfo" class="status-container">
+    <mat-card *ngIf="!systemInfo.wslAvailable" class="setup-instructions">
+      <mat-card-header>
+        <mat-card-title> WSL Not Available</mat-card-title>
+      </mat-card-header>
+      
+      <mat-card-content>
+        <p>To use Docker, you need to enable Windows Subsystem for Linux (WSL) first:</p>
+        <ol>
+          <li>Open <strong>Windows Features</strong> (search in Start menu)</li>
+          <li>Check <strong>Windows Subsystem for Linux</strong></li>
+          <li>Check <strong>Virtual Machine Platform</strong></li>
+          <li>Click <strong>OK</strong> and restart your computer</li>
+          <li>Return here and click "Setup Docker Automatically"</li>
+        </ol>
+      </mat-card-content>
+    </mat-card>
+
+    <!-- Setup Button -->
+    <div class="setup-actions" *ngIf="systemInfo?.setupRequired === true">
+      <button 
+        mat-raised-button 
+        color="primary" 
+        size="large"
+        [disabled]="getSetupButtonDisabled()"
+        (click)="startDockerSetup()"
+        class="setup-button">
+        <mat-icon *ngIf="setupInProgress">hourglass_empty</mat-icon>
+        <mat-icon *ngIf="setupComplete">check_circle</mat-icon>
+        <mat-icon *ngIf="!setupInProgress && !setupComplete">play_arrow</mat-icon>
+        {{ getSetupButtonText() }}
+      </button>
+      
+      <!-- Detailed Progress Display -->
+      <div *ngIf="setupInProgress" class="setup-progress-detailed">
+        <div class="progress-header">
+          <h3> Docker Setup in Progress</h3>
+          <p class="progress-subtitle">Setting up WSL2 + Docker Engine automatically</p>
+        </div>
+        
+        <!-- Step Progress -->
+        <div class="step-progress" *ngIf="setupProgress">
+          <div class="step-info">
+            <span class="step-number">Step {{ setupProgress.step }}/{{ setupProgress.totalSteps }}</span>
+            <span class="step-title">{{ setupProgress.currentStep }}</span>
+          </div>
+          <div class="step-details">{{ setupProgress.details }}</div>
+          
+          <!-- Download Progress Bar -->
+          <div class="download-progress" *ngIf="getTotalBytes() > 0">
+            <mat-progress-bar 
+              mode="determinate" 
+              [value]="(setupProgress.bytesDownloaded / getTotalBytes()) * 100"
+              color="accent">
+            </mat-progress-bar>
+            <div class="progress-stats">
+              <span class="file-size">{{ getDownloadProgress() }}</span>
+              <span class="download-speed" *ngIf="setupProgress.speedMBps > 0">{{ getSpeedText() }}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Overall Progress Bar -->
+        <div class="overall-progress">
+          <mat-progress-bar 
+            mode="determinate" 
+            [value]="setupProgress ? setupProgress.percentage : 0"
+            color="primary">
+          </mat-progress-bar>
+          <div class="progress-percentage">
+            {{ setupProgress ? setupProgress.percentage : 0 }}% Complete
+          </div>
+        </div>
+        
+        <!-- Progress Tips -->
+        <div class="progress-tips">
+          <p><strong>⏱ Estimated Time:</strong> 30-45 minutes total</p>
+          <p><strong> Current Download:</strong> 
+            <span *ngIf="getTotalBytes() > 0">{{ formatFileSize(getTotalBytes()) }}</span>
+            <span *ngIf="getTotalBytes() === 0">Configuration files</span>
+          </p>
+          <p><strong> Important:</strong> Please don't close this window during setup</p>
+        </div>
+      </div>
+      
+      <!-- Success Celebration -->
+      <div *ngIf="setupComplete" class="celebration-container">
+        <div class="party-popper">🎉</div>
+        <div class="party-popper party-popper-2">🎊</div>
+        <div class="party-popper party-popper-3">🎉</div>
+        <div class="party-popper party-popper-4">🎊</div>
+        
+        <div class="success-message">
+          <mat-icon class="success-icon">check_circle</mat-icon>
+          <h2>🎉 Setup Complete! 🎉</h2>
+          <p class="success-text">Docker is now ready to use!</p>
+          <p class="redirect-text">Redirecting to home page in {{ redirectCountdown }} seconds...</p>
+          
+          <button mat-raised-button color="primary" (click)="goToHomePage()" class="home-button">
+            <mat-icon>home</mat-icon>
+            Go to Home Now
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Display -->
+    <mat-card *ngIf="setupError" class="error-card">
+      <mat-card-header>
+        <mat-card-title> Setup Error</mat-card-title>
+      </mat-card-header>
+      
+      <mat-card-content>
+        <p>{{ setupError }}</p>
+        <button mat-button color="primary" (click)="setupError = ''">
+          Dismiss
+        </button>
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <!-- Help Section -->
+  <mat-expansion-panel class="help-panel">
+    <mat-expansion-panel-header>
+      <mat-panel-title>
+        <mat-icon>help</mat-icon>
+        How It Works
+      </mat-panel-title>
+    </mat-expansion-panel-header>
+    
+    <div class="help-content">
+      <h4>What This Setup Does:</h4>
+      <ol>
+        <li><strong>Checks WSL availability</strong> - Ensures Windows Subsystem for Linux is enabled</li>
+        <li><strong>Installs Ubuntu</strong> - Downloads and installs Ubuntu Linux distribution in WSL2</li>
+        <li><strong>Sets WSL2 as default</strong> - Uses the latest WSL version for better performance</li>
+        <li><strong>Installs Docker Engine</strong> - Installs official Docker Engine in the Linux environment</li>
+        <li><strong>Starts Docker service</strong> - Automatically starts and enables Docker</li>
+        <li><strong>Tests installation</strong> - Verifies everything is working correctly</li>
+      </ol>
+      
+      <h4>Why WSL2 + Docker Engine?</h4>
+      <ul>
+        <li> <strong>Standard approach</strong> - Uses official Docker Engine, not embedded components</li>
+        <li> <strong>Better performance</strong> - Native Linux environment via WSL2</li>
+        <li> <strong>No build issues</strong> - Avoids complex compilation problems</li>
+        <li> <strong>Official support</strong> - Microsoft WSL2 + Docker Engine</li>
+        <li> <strong>Easy maintenance</strong> - Standard Docker commands and updates</li>
+      </ul>
+      
+      <h4>After Setup:</h4>
+      <p>You can use Docker commands through WSL:</p>
+      <code>wsl docker ps</code><br>
+      <code>wsl docker run hello-world</code><br>
+      <code>wsl docker images</code>
+      
+      <h4> Important Notes:</h4>
+      <ul>
+        <li><strong>Installation Time:</strong> The complete setup may take 30-45 minutes</li>
+        <li><strong>Internet Required:</strong> Ubuntu and Docker packages are downloaded during installation</li>
+        <li><strong>Don't Interrupt:</strong> Please don't close the application during setup</li>
+        <li><strong>If Timeout Occurs:</strong> Try again with a stable internet connection</li>
+      </ul>
+    </div>
+  </mat-expansion-panel>
+</div>

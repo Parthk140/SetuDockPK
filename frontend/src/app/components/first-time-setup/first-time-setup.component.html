@@ -1,0 +1,99 @@
+<div class="setup-container">
+  <div class="setup-header">
+    <h1>🐳 SetuDockPK First-Time Setup</h1>
+    <p>Let's configure Docker for your system</p>
+  </div>
+
+  <div class="setup-content">
+    <!-- Setup Steps -->
+    <div class="setup-steps">
+      <div 
+        *ngFor="let step of setupSteps; let i = index" 
+        class="setup-step"
+        [ngClass]="getStepClass(step)"
+      >
+        <div class="step-header">
+          <div class="step-icon">{{ getStepIcon(step) }}</div>
+          <div class="step-info">
+            <h3>{{ step.title }}</h3>
+            <p>{{ step.description }}</p>
+          </div>
+        </div>
+        
+        <div *ngIf="step.status === 'running'" class="step-progress">
+          <mat-progress-bar mode="indeterminate"></mat-progress-bar>
+        </div>
+        
+        <div *ngIf="step.status === 'failed'" class="step-error">
+          <p class="error-message">{{ step.error }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Backend selection removed -->
+
+    <!-- Setup Complete -->
+    <div *ngIf="isSetupComplete" class="setup-complete">
+      <div class="success-animation">
+        <div class="checkmark">✓</div>
+      </div>
+      <h2>🎉 Setup Complete!</h2>
+      <p>Docker is now configured and ready to use.</p>
+      <div class="setup-summary">
+        <h4>What was configured:</h4>
+        <ul>
+          <li> Docker backend: {{ selectedBackend.toUpperCase() }}</li>
+          <li> Docker daemon downloaded</li>
+          <li> Docker service started</li>
+          <li> Configuration verified</li>
+        </ul>
+      </div>
+      
+      <!-- Don't Ask Again Option -->
+      <div class="dont-ask-option">
+        <mat-checkbox 
+          [(ngModel)]="dontAskAgain"
+          color="primary">
+          Don't ask me again about Docker setup
+        </mat-checkbox>
+        <p class="option-hint">
+          If unchecked, you'll be asked about Docker configuration every time you start the application.
+        </p>
+      </div>
+      
+      <!-- Continue Button -->
+      <div class="setup-actions">
+        <button 
+          mat-raised-button 
+          color="primary"
+          (click)="onSetupComplete()"
+          class="continue-button">
+          <mat-icon>check</mat-icon>
+          Continue to Application
+        </button>
+      </div>
+    </div>
+
+    <!-- Setup Error -->
+    <div *ngIf="setupError" class="setup-error">
+      <div class="error-icon"></div>
+      <h3>Setup Failed</h3>
+      <p>{{ setupError }}</p>
+      <div class="error-actions">
+        <button mat-raised-button color="primary" (click)="startSetup()">
+          Retry Setup
+        </button>
+        <button mat-button (click)="onCancel()">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Buttons -->
+  <div class="setup-actions" *ngIf="!isSetupComplete && !setupError">
+    <button mat-button (click)="onCancel()">
+      Cancel Setup
+    </button>
+  </div>
+</div>

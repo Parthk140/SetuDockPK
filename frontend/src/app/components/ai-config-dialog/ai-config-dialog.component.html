@@ -1,0 +1,160 @@
+<div class="ai-config-dialog">
+  <div class="dialog-header">
+    <h2 mat-dialog-title>
+      <mat-icon class="header-icon">smart_toy</mat-icon>
+      AI Configuration
+    </h2>
+    <button mat-icon-button mat-dialog-close class="close-button">
+      <mat-icon>close</mat-icon>
+    </button>
+  </div>
+
+  <mat-dialog-content class="dialog-content">
+    <div *ngIf="isFirstTime" class="welcome-message">
+      <mat-icon class="welcome-icon">celebration</mat-icon>
+      <h3>Welcome to SetuDock PK!</h3>
+      <p>Configure your AI assistant to get the most out of your development experience.</p>
+      <p class="skip-note">You can skip this and configure later in Settings.</p>
+    </div>
+
+    <form [formGroup]="configForm" class="config-form">
+      <!-- AI Enable/Disable Toggle -->
+      <div class="form-section">
+        <div class="section-header">
+          <mat-icon>power_settings_new</mat-icon>
+          <h4>AI Assistant</h4>
+        </div>
+        
+        <div class="toggle-row">
+          <mat-slide-toggle 
+            formControlName="enabled" 
+            color="primary"
+            class="ai-toggle">
+            Enable AI Assistant
+          </mat-slide-toggle>
+          <span class="toggle-description">
+            Get intelligent suggestions, code explanations, and automated assistance
+          </span>
+        </div>
+      </div>
+
+      <!-- Provider Selection -->
+      <div class="form-section" *ngIf="configForm.get('enabled')?.value">
+        <div class="section-header">
+          <mat-icon>cloud</mat-icon>
+          <h4>AI Provider</h4>
+        </div>
+        
+        <mat-radio-group formControlName="provider" class="provider-options">
+          <div *ngFor="let provider of providers" class="provider-option">
+            <mat-radio-button [value]="provider.value" class="provider-radio">
+              <div class="provider-info">
+                <div class="provider-label">{{ provider.label }}</div>
+                <div class="provider-description">{{ provider.description }}</div>
+              </div>
+            </mat-radio-button>
+          </div>
+        </mat-radio-group>
+      </div>
+
+      <!-- API Configuration -->
+      <div class="form-section" *ngIf="configForm.get('enabled')?.value && configForm.get('provider')?.value !== 'mock'">
+        <div class="section-header">
+          <mat-icon>vpn_key</mat-icon>
+          <h4>API Configuration</h4>
+        </div>
+        
+        <div class="form-row">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>API Key</mat-label>
+            <input 
+              matInput 
+              formControlName="apiKey" 
+              type="password"
+              placeholder="Enter your API key"
+              [required]="apiKeyRequired">
+            <mat-icon matSuffix>key</mat-icon>
+            <mat-error *ngIf="configForm.get('apiKey')?.hasError('required')">
+              API key is required for this provider
+            </mat-error>
+          </mat-form-field>
+        </div>
+
+        <div class="form-row" *ngIf="configForm.get('provider')?.value === 'openai'">
+          <mat-form-field appearance="outline" class="full-width">
+            <mat-label>Model</mat-label>
+            <mat-select formControlName="model" [required]="true">
+              <mat-option *ngFor="let model of getFilteredModels()" [value]="model.value">
+                {{ model.label }}
+              </mat-option>
+            </mat-select>
+            <mat-icon matSuffix>model_training</mat-icon>
+          </mat-form-field>
+        </div>
+      </div>
+
+      <!-- Preferences -->
+      <div class="form-section" *ngIf="configForm.get('enabled')?.value">
+        <div class="section-header">
+          <mat-icon>settings</mat-icon>
+          <h4>Preferences</h4>
+        </div>
+        
+        <div class="form-row">
+          <mat-checkbox 
+            formControlName="showConfigurationDialog" 
+            color="primary"
+            class="preference-checkbox">
+            Show this dialog on startup
+          </mat-checkbox>
+          <span class="checkbox-description">
+            You can always change this in settings later
+          </span>
+        </div>
+      </div>
+    </form>
+  </mat-dialog-content>
+
+  <mat-dialog-actions class="dialog-actions">
+    <div class="action-buttons">
+      <div class="left-actions">
+        <button 
+          mat-button 
+          (click)="onSkip()" 
+          *ngIf="isFirstTime"
+          class="skip-button">
+          <mat-icon>skip_next</mat-icon>
+          Skip for Now
+        </button>
+        
+        <button 
+          mat-button 
+          (click)="onDisableAI()" 
+          *ngIf="configForm.get('enabled')?.value && !isFirstTime"
+          class="disable-button">
+          <mat-icon>block</mat-icon>
+          Disable AI
+        </button>
+      </div>
+      
+      <div class="primary-actions">
+        <button 
+          mat-button 
+          (click)="onCancel()" 
+          [disabled]="isLoading">
+          Cancel
+        </button>
+        <button 
+          mat-raised-button 
+          color="primary" 
+          (click)="onSubmit()" 
+          [disabled]="!configForm.valid || isLoading"
+          class="save-button">
+          <mat-icon *ngIf="!isLoading">save</mat-icon>
+          <mat-spinner *ngIf="isLoading" diameter="20"></mat-spinner>
+          {{ isLoading ? 'Saving...' : 'Save Configuration' }}
+        </button>
+      </div>
+    </div>
+  </mat-dialog-actions>
+</div>

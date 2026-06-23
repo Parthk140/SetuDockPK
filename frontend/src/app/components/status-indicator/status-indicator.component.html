@@ -1,0 +1,4 @@
+<div class="status-indicator" [class.connected]="vmStatus?.running" [class.disconnected]="!vmStatus?.running">
+  <mat-icon [color]="getStatusColor()">{{ getStatusIcon() }}</mat-icon>
+  <span>{{ getStatusText() }}</span>
+</div>

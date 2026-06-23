@@ -1,0 +1,149 @@
+<div class="ai-panel">
+  <div class="ai-header">
+    <h2>🤖 AI Assistant</h2>
+    <p class="subtitle">Ask natural language questions about Docker, containers, and system management</p>
+  </div>
+
+  <div class="ai-container">
+    <!-- AI Chat Interface -->
+    <div class="ai-chat">
+      <div class="chat-header">
+        <div class="chat-icon">
+          <mat-icon>smart_toy</mat-icon>
+        </div>
+        <div class="chat-title">Docker Assistant</div>
+        <div class="chat-status">
+          <div class="status-dot"></div>
+          <span>Online</span>
+        </div>
+      </div>
+
+      <div class="chat-messages" #chatMessages>
+        <!-- Welcome Message -->
+        <div class="message" *ngIf="messages.length === 0">
+          <div class="message-avatar ai">
+            <mat-icon>smart_toy</mat-icon>
+          </div>
+          <div class="message-content ai">
+            <p class="message-text">
+              👋 Hello! I'm your Docker assistant. I can help you with:
+            </p>
+            <ul style="margin: 8px 0; padding-left: 20px;">
+              <li>Container management and troubleshooting</li>
+              <li>Docker commands and best practices</li>
+              <li>Performance analysis and optimization</li>
+              <li>Log analysis and debugging</li>
+              <li>System resource monitoring</li>
+            </ul>
+            <p class="message-text">
+              What would you like to know about your Docker setup?
+            </p>
+            <div class="message-time">{{ currentTime | date:'short' }}</div>
+          </div>
+        </div>
+
+        <!-- Chat Messages -->
+        <div class="message" *ngFor="let message of messages; trackBy: trackMessage">
+          <div class="message-avatar" [ngClass]="message.sender">
+            <mat-icon>{{ message.sender === 'user' ? 'person' : 'smart_toy' }}</mat-icon>
+          </div>
+          <div class="message-content" [ngClass]="message.sender">
+            <p class="message-text" [innerHTML]="formatMessage(message.text)"></p>
+            <div class="message-time">{{ message.timestamp | date:'short' }}</div>
+          </div>
+        </div>
+
+        <!-- Typing Indicator -->
+        <div class="message" *ngIf="isTyping">
+          <div class="message-avatar ai">
+            <mat-icon>smart_toy</mat-icon>
+          </div>
+          <div class="message-content ai">
+            <div class="typing-indicator">
+              <span>AI is thinking</span>
+              <div class="typing-dots">
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+                <div class="typing-dot"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-chat" *ngIf="messages.length === 0 && !isTyping">
+          <div class="empty-chat-icon">
+            <mat-icon>chat_bubble_outline</mat-icon>
+          </div>
+          <h3>Start a Conversation</h3>
+          <p>Ask me anything about Docker and container management</p>
+        </div>
+      </div>
+
+      <div class="chat-input">
+        <div class="input-container">
+          <textarea 
+            class="message-input"
+            [(ngModel)]="currentMessage"
+            (keydown.enter)="onEnterKey($event)"
+            placeholder="Ask about Docker containers, logs, performance..."
+            rows="1"
+            #messageInput>
+          </textarea>
+          <button 
+            class="send-button"
+            (click)="sendMessage()"
+            [disabled]="!currentMessage.trim() || isTyping">
+            <mat-icon>send</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sidebar with Quick Actions -->
+    <div class="ai-sidebar">
+      <!-- Quick Actions -->
+      <div class="quick-actions">
+        <h3> Quick Actions</h3>
+        <div class="action-grid">
+          <button class="action-button" (click)="quickAction('containers')">
+            <mat-icon class="action-icon">view_list</mat-icon>
+            <span class="action-text">List Containers</span>
+          </button>
+          <button class="action-button" (click)="quickAction('logs')">
+            <mat-icon class="action-icon">description</mat-icon>
+            <span class="action-text">View Logs</span>
+          </button>
+          <button class="action-button" (click)="quickAction('performance')">
+            <mat-icon class="action-icon">speed</mat-icon>
+            <span class="action-text">Performance</span>
+          </button>
+          <button class="action-button" (click)="quickAction('cleanup')">
+            <mat-icon class="action-icon">cleaning_services</mat-icon>
+            <span class="action-text">Cleanup</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Suggested Questions -->
+      <div class="suggestions">
+        <h3> Suggested Questions</h3>
+        <div class="suggestion-item" (click)="sendSuggestion('How do I optimize my container performance?')">
+          <p class="suggestion-text">How do I optimize my container performance?</p>
+        </div>
+        <div class="suggestion-item" (click)="sendSuggestion('What Docker commands should I use for debugging?')">
+          <p class="suggestion-text">What Docker commands should I use for debugging?</p>
+        </div>
+        <div class="suggestion-item" (click)="sendSuggestion('How can I clean up unused Docker resources?')">
+          <p class="suggestion-text">How can I clean up unused Docker resources?</p>
+        </div>
+        <div class="suggestion-item" (click)="sendSuggestion('Explain my container logs and errors')">
+          <p class="suggestion-text">Explain my container logs and errors</p>
+        </div>
+        <div class="suggestion-item" (click)="sendSuggestion('What are Docker best practices for production?')">
+          <p class="suggestion-text">What are Docker best practices for production?</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

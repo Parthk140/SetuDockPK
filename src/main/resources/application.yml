@@ -1,0 +1,9 @@
+ai:
+  provider: mock  # default to 'mock' so startup doesn't require OPENAI_API_KEY
+  openai:
+    apiKey: ${OPENAI_API_KEY:}
+    model: gpt-4o
+  my_ai:
+    apiKey: "..."
+    model: "..."
+    config: {...}

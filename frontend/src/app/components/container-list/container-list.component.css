@@ -1,0 +1,40 @@
+.containers-page {
+  padding: 20px;
+  background-color: var(--primary-bg) !important;
+  min-height: 100vh;
+  color: var(--primary-text) !important;
+  width: 100%;
+  max-width: 100vw; /* Ensure it doesn't exceed viewport width */
+  overflow-x: hidden; /* Prevent horizontal overflow */
+  box-sizing: border-box; /* Include padding in width calculation */
+}
+
+.status-running {
+  color: var(--accent-green);
+  font-weight: bold;
+}
+
+.status-stopped {
+  color: var(--accent-red);
+  font-weight: bold;
+}
+
+.status-created {
+  color: var(--accent-orange);
+  font-weight: bold;
+}
+
+.status-paused {
+  color: #9c27b0;
+  font-weight: bold;
+}
+
+.status-unknown {
+  color: var(--secondary-text);
+  font-weight: bold;
+}
+
+.text-muted {
+  color: var(--secondary-text);
+  font-style: italic;
+}

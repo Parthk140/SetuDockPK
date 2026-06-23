@@ -1,0 +1,129 @@
+<div class="dashboard-container">
+
+  <!-- Modern Metrics Grid -->
+  <div class="metrics-grid">
+    <!-- CPU Usage Card -->
+    <div class="dashboard-card cpu-card">
+      <div class="dashboard-card-header">
+        <h3 class="dashboard-card-title">CPU USAGE</h3>
+      </div>
+      <div class="cpu-chart">
+        <div class="cpu-wave">
+          <svg viewBox="0 0 200 60" class="wave-svg">
+            <path d="M0,30 Q50,10 100,30 T200,30" stroke="var(--accent-green)" stroke-width="3" fill="none" opacity="0.8"/>
+            <path d="M0,35 Q50,15 100,35 T200,35" stroke="var(--accent-green)" stroke-width="2" fill="none" opacity="0.6"/>
+            <path d="M0,40 Q50,20 100,40 T200,40" stroke="var(--accent-green)" stroke-width="1" fill="none" opacity="0.4"/>
+          </svg>
+        </div>
+        <div class="cpu-stats">
+          <div class="metric-label">Current Usage</div>
+          <div class="metric-value">{{ formatPercentage(hostCpuUsage) }}</div>
+          <div class="metric-subtitle">System Load</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Memory Usage Card -->
+    <div class="dashboard-card memory-card">
+      <div class="dashboard-card-header">
+        <h3 class="dashboard-card-title">MEMORY USAGE</h3>
+      </div>
+      <div class="memory-content">
+        <div class="circular-progress">
+          <svg>
+            <circle cx="60" cy="60" r="50" class="circular-progress-bg"></circle>
+            <circle cx="60" cy="60" r="50" class="circular-progress-circle" 
+                    [style.stroke-dashoffset]="getMemoryProgressOffset()"></circle>
+          </svg>
+          <div class="circular-progress-text">
+            <div class="metric-value">{{ formatBytes(totalMemoryUsage) }}</div>
+            <div class="circular-progress-subtitle">of {{ formatBytes(totalMemory) }}</div>
+          </div>
+        </div>
+        <div class="memory-info">
+          <div class="metric-label">Total Memory</div>
+          <div class="metric-value">{{ formatBytes(totalMemory) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Disk Usage Card -->
+    <div class="dashboard-card disk-card">
+      <div class="dashboard-card-header">
+        <h3 class="dashboard-card-title">DISK USAGE</h3>
+      </div>
+      <div class="disk-content">
+        <div class="progress-bar">
+          <div class="progress-fill" [style.width.%]="getDiskUsagePercentage()"></div>
+        </div>
+        <div class="disk-stats">
+          <div class="disk-used">
+            <span class="metric-label">Used</span>
+            <span class="metric-value">{{ formatBytes(totalDiskUsage) }}</span>
+          </div>
+          <div class="disk-total">
+            <span class="metric-label">from</span>
+            <span class="metric-value">{{ formatBytes(totalDisk) }}</span>
+          </div>
+        </div>
+        <div class="disk-total-capacity">
+          <div class="metric-label">Total Capacity</div>
+          <div class="metric-value">{{ formatBytes(totalDisk) }}</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Network Usage Card -->
+    <div class="dashboard-card network-card">
+      <div class="dashboard-card-header">
+        <h3 class="dashboard-card-title">NETWORK USAGE</h3>
+      </div>
+      <div class="network-content">
+        <div class="network-upload">
+          <div class="metric-label">Upload</div>
+          <div class="network-speed">
+            <span class="metric-value">{{ formatNetworkSpeed(totalNetworkTx) }}</span>
+            <div class="speed-indicator">
+              <div class="speed-bar" [style.height.px]="getNetworkBarHeight(totalNetworkTx)"></div>
+            </div>
+          </div>
+        </div>
+        <div class="network-download">
+          <div class="metric-label">Download</div>
+          <div class="network-speed">
+            <span class="metric-value">{{ formatNetworkSpeed(totalNetworkRx) }}</span>
+            <div class="speed-indicator">
+              <div class="speed-bar" [style.height.px]="getNetworkBarHeight(totalNetworkRx)"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Process List -->
+  <div class="process-list">
+    <div class="dashboard-card process-card">
+      <div class="dashboard-card-header">
+        <h3 class="dashboard-card-title">PROCESS</h3>
+      </div>
+      <div class="process-table">
+        <div class="process-header">
+          <div class="process-col">PROCESS</div>
+          <div class="process-col">CPU</div>
+          <div class="process-col">MEMORY</div>
+        </div>
+        <div class="process-row" *ngFor="let container of containers.slice(0, 4)">
+          <div class="process-col process-name">{{ container.name }}</div>
+          <div class="process-col cpu-usage">{{ getContainerCpuUsage(container.id) }}%</div>
+          <div class="process-col memory-usage">{{ formatBytes(getContainerMemoryUsage(container.id)) }}</div>
+        </div>
+        <div class="process-row" *ngIf="containers.length === 0">
+          <div class="process-col process-name">No containers running</div>
+          <div class="process-col cpu-usage">0%</div>
+          <div class="process-col memory-usage">0 MB</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

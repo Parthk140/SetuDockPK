@@ -1,0 +1,49 @@
+<div class="setup-page">
+  <div class="setup-container">
+    <div class="setup-header">
+      <h1 class="setup-title">Initial Setup</h1>
+      <p class="setup-subtitle">Configure SetuDock to get started</p>
+    </div>
+
+    <mat-tab-group [(selectedIndex)]="selectedTab" class="setup-tabs">
+      <!-- Docker Setup Tab -->
+      <mat-tab label="Docker Setup">
+        <div class="tab-content">
+          <div class="tab-header">
+            <h2>Docker Environment Setup</h2>
+            <p *ngIf="!dockerSetupRequired" class="status-message success">
+              ✓ Docker is already configured and ready to use.
+            </p>
+            <p *ngIf="dockerSetupRequired" class="status-message warning">
+              ⚠ Docker setup is required before you can use SetuDock.
+            </p>
+          </div>
+          
+          <div class="docker-setup-wrapper">
+            <app-docker-setup (setupCompleteEvent)="onDockerSetupComplete($event)"></app-docker-setup>
+          </div>
+        </div>
+      </mat-tab>
+
+      <!-- AI Configuration Tab -->
+      <mat-tab label="AI Configuration">
+        <div class="tab-content">
+          <div class="tab-header">
+            <h2>AI Assistant Configuration</h2>
+            <p class="tab-description">
+              Configure your AI assistant to get intelligent suggestions, code explanations, and automated assistance.
+            </p>
+          </div>
+          
+          <app-ai-config-content (configComplete)="onAIConfigComplete($event)"></app-ai-config-content>
+        </div>
+      </mat-tab>
+    </mat-tab-group>
+
+    <div class="setup-actions">
+      <button mat-button (click)="skipToDashboard()" class="skip-button">
+        Skip Setup
+      </button>
+    </div>
+  </div>
+</div>

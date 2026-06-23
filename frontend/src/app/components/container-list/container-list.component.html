@@ -1,0 +1,79 @@
+<div class="containers-page">
+  <h2>Containers</h2>
+  <mat-card>
+    <mat-table [dataSource]="containers || []" class="mat-elevation-z1">
+
+      <ng-container matColumnDef="name">
+        <mat-header-cell *matHeaderCellDef>Name</mat-header-cell>
+        <mat-cell *matCellDef="let c">
+          <a [routerLink]="['/containers', c.id]">{{ c.name }}</a>
+        </mat-cell>
+      </ng-container>
+
+      <ng-container matColumnDef="image">
+        <mat-header-cell *matHeaderCellDef>Image</mat-header-cell>
+        <mat-cell *matCellDef="let c">
+          <span *ngIf="c.image && c.image.trim(); else noImage">
+            {{ c.image }}
+          </span>
+          <ng-template #noImage>
+            <span class="text-muted">No image</span>
+          </ng-template>
+        </mat-cell>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <mat-header-cell *matHeaderCellDef>Status</mat-header-cell>
+        <mat-cell *matCellDef="let c">
+          <span [class]="getStatusClass(c.status)">{{ c.status }}</span>
+        </mat-cell>
+      </ng-container>
+
+      <ng-container matColumnDef="ports">
+        <mat-header-cell *matHeaderCellDef>Ports</mat-header-cell>
+        <mat-cell *matCellDef="let c">
+          <span *ngIf="c.ports && c.ports.length > 0; else noPorts">
+            {{ c.ports.join(', ') }}
+          </span>
+          <ng-template #noPorts>
+            <span class="text-muted">No ports</span>
+          </ng-template>
+        </mat-cell>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <mat-header-cell *matHeaderCellDef>Actions</mat-header-cell>
+        <mat-cell *matCellDef="let c">
+          <button mat-icon-button 
+                  matTooltip="Start" 
+                  *ngIf="isStartable(c.status)" 
+                  (click)="startContainer(c.id)">
+            <mat-icon>play_arrow</mat-icon>
+          </button>
+          <button mat-icon-button 
+                  matTooltip="Stop" 
+                  *ngIf="isRunning(c.status)" 
+                  (click)="stopContainer(c.id)">
+            <mat-icon>stop</mat-icon>
+          </button>
+          <button mat-icon-button 
+                  matTooltip="Restart" 
+                  (click)="restartContainer(c.id)">
+            <mat-icon>refresh</mat-icon>
+          </button>
+          <button mat-icon-button 
+                  matTooltip="Delete" 
+                  color="warn" 
+                  (click)="confirmDelete(c)">
+            <mat-icon>delete</mat-icon>
+          </button>
+        </mat-cell>
+      </ng-container>
+
+      <mat-header-row *matHeaderRowDef="['name','image','status','ports','actions']"></mat-header-row>
+      <mat-row *matRowDef="let row; columns: ['name','image','status','ports','actions'];"></mat-row>
+    </mat-table>
+  </mat-card>
+</div>
+
+

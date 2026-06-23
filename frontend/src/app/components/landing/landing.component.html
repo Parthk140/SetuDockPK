@@ -1,0 +1,139 @@
+<!-- Modern Landing Page -->
+<div class="landing-page">
+  <!-- Hero Section -->
+  <section class="hero-section">
+    <div class="hero-background">
+      <div class="gradient-orb orb-1"></div>
+      <div class="gradient-orb orb-2"></div>
+      <div class="gradient-orb orb-3"></div>
+    </div>
+    
+    <div class="hero-content">
+      <div class="hero-badge">
+        <span>✨ Next-Gen Docker Management</span>
+      </div>
+      
+      <h1 class="hero-title">
+        <span class="title-line">Docker Desktop</span>
+        <span class="title-line highlight">Reimagined</span>
+      </h1>
+      
+      <p class="hero-description">
+        Experience Docker management like never before. AI-powered insights, 
+        direct file access, and seamless container operations in one powerful platform.
+      </p>
+      
+      <div class="hero-actions">
+        <button class="btn-hero-primary" (click)="launch()">
+          <span>Get Started</span>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+            <path d="M7.5 15L12.5 10L7.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+        <button class="btn-hero-secondary" (click)="openDockerSetup()">
+          <span>Setup Docker</span>
+        </button>
+      </div>
+    </div>
+    
+    <div class="hero-visual">
+      <div class="floating-card card-1">
+        <div class="card-icon">📦</div>
+        <div class="card-label">Containers</div>
+      </div>
+      <div class="floating-card card-2">
+        <div class="card-icon">🖼️</div>
+        <div class="card-label">Images</div>
+      </div>
+      <div class="floating-card card-3">
+        <div class="card-icon">🔍</div>
+        <div class="card-label">AI Logs</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features Section -->
+  <section class="features-section">
+    <div class="section-container">
+      <div class="section-header">
+        <h2 class="section-title">Powerful Features</h2>
+        <p class="section-subtitle">Everything you need to manage Docker efficiently</p>
+      </div>
+      
+      <div class="features-grid">
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7L12 12L22 7L12 2Z"/>
+              <path d="M2 17L12 22L22 17"/>
+              <path d="M2 12L12 17L22 12"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">AI-Powered Log Analysis</h3>
+          <p class="feature-description">
+            Intelligent log explanations that help you understand container behavior, 
+            find issues across containers and networks, and gather insights from developer logs.
+          </p>
+          <ul class="feature-list">
+            <li>Cross-container log analysis</li>
+            <li>Network-wide log gathering</li>
+            <li>Timeline and container preview</li>
+          </ul>
+        </div>
+        
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15V19C21 19.5304 20.7893 20.0391 20.4142 20.4142C20.0391 20.7893 19.5304 21 19 21H5C4.46957 21 3.96086 20.7893 3.58579 20.4142C3.21071 20.0391 3 19.5304 3 19V15"/>
+              <path d="M7 10L12 15L17 10"/>
+              <path d="M12 15V3"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">Direct File Access</h3>
+          <p class="feature-description">
+            Monitor and visualize container files directly from the interface. 
+            Browse container file systems and download files with ease.
+          </p>
+          <ul class="feature-list">
+            <li>Real-time file monitoring</li>
+            <li>Visual file system browser</li>
+            <li>Download files and alternatives</li>
+          </ul>
+        </div>
+        
+        <div class="feature-item">
+          <div class="feature-icon">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"/>
+              <path d="M12 8V12L15 15"/>
+            </svg>
+          </div>
+          <h3 class="feature-title">CLI Integration</h3>
+          <p class="feature-description">
+            Run Docker CLI commands directly from the interface. 
+            Execute actions, manage resources, and clean up with powerful CLI tools.
+          </p>
+          <ul class="feature-list">
+            <li>Integrated terminal access</li>
+            <li>Quick command execution</li>
+            <li>Resource cleanup tools</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CTA Section -->
+  <section class="cta-section">
+    <div class="cta-container">
+      <h2 class="cta-title">Ready to get started?</h2>
+      <p class="cta-description">Launch SetuDock and experience the future of Docker management</p>
+      <button class="btn-cta" (click)="launch()">
+        <span>Launch Application</span>
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+          <path d="M7.5 15L12.5 10L7.5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </section>
+</div>

@@ -1,0 +1,19 @@
+<div class="decompile-header">
+  <div class="decompile-title">
+    <span class="path">{{ data.path }}</span>
+    <span class="mode">{{ data.mode }}</span>
+  </div>
+</div>
+
+<div class="decompile-body">
+  <div class="code-container">
+    <div
+      *ngFor="let line of lines; let i = index"
+      class="code-line"
+      [class.highlight]="isHighlighted(i)"
+      [id]="'decompile-line-' + (i + 1)">
+      <span class="line-number">{{ i + 1 }}</span>
+      <span class="line-content">{{ line }}</span>
+    </div>
+  </div>
+</div>

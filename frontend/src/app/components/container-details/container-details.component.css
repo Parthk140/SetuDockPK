@@ -1,0 +1,152 @@
+.container-details {
+  padding: 24px;
+  background-color: var(--primary-bg) !important;
+  min-height: 100vh;
+  color: var(--primary-text) !important;
+  width: 100%;
+}
+
+.container-details h2 {
+  margin: 0 0 24px 0;
+  font-size: 1.8rem;
+  font-weight: 600;
+  color: var(--accent-blue) !important; /* Make container name blue and visible */
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--border-color);
+}
+
+/* Material Tab Group Styling */
+.mat-mdc-tab-group {
+  background-color: var(--card-bg) !important;
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border-color);
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header {
+  background-color: var(--secondary-bg) !important;
+  border-bottom: 1px solid var(--border-color);
+  border-radius: 12px 12px 0 0;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label-container {
+  background-color: var(--secondary-bg) !important;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label {
+  color: var(--secondary-text) !important;
+  font-weight: 500;
+  transition: all 0.2s ease;
+  background-color: transparent !important;
+  border-radius: 8px 8px 0 0;
+  margin: 0 4px;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label:hover {
+  color: var(--accent-blue) !important;
+  background-color: var(--hover-bg) !important;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label.mat-mdc-tab-label-active {
+  color: var(--accent-blue) !important;
+  background-color: var(--primary-bg) !important;
+  border-bottom: 3px solid var(--accent-blue);
+  font-weight: 600;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label .mat-mdc-tab-label-content {
+  color: inherit !important;
+  font-size: 1rem;
+  padding: 12px 16px;
+}
+
+/* Ensure active tab content is blue */
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label.mat-mdc-tab-label-active .mat-mdc-tab-label-content {
+  color: var(--accent-blue) !important;
+}
+
+/* Override Material Design theme with maximum specificity */
+.container-details .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label {
+  color: var(--secondary-text) !important;
+}
+
+.container-details .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label.mat-mdc-tab-label-active {
+  color: var(--accent-blue) !important;
+}
+
+.container-details .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label.mat-mdc-tab-label-active .mat-mdc-tab-label-content {
+  color: var(--accent-blue) !important;
+}
+
+.container-details .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-ink-bar {
+  background-color: var(--accent-blue) !important;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-ink-bar {
+  background-color: var(--accent-blue) !important;
+  height: 3px;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-body-wrapper {
+  background-color: var(--primary-bg) !important;
+  border-radius: 0 0 12px 12px;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-body {
+  background-color: var(--primary-bg) !important;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-body-content {
+  background-color: var(--primary-bg) !important;
+  color: var(--primary-text) !important;
+  padding: 24px;
+}
+
+/* Tab indicator styling */
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-header-pagination {
+  color: var(--secondary-text) !important;
+}
+
+.mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-header-pagination:hover {
+  color: var(--accent-blue) !important;
+  background-color: var(--hover-bg) !important;
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+  .container-details {
+    padding: 16px;
+  }
+
+  .container-details h2 {
+    font-size: 1.5rem;
+  }
+
+  .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label .mat-mdc-tab-label-content {
+    font-size: 0.9rem;
+    padding: 10px 12px;
+  }
+
+  .mat-mdc-tab-group .mat-mdc-tab-body-content {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .container-details {
+    padding: 12px;
+  }
+
+  .container-details h2 {
+    font-size: 1.3rem;
+  }
+
+  .mat-mdc-tab-group .mat-mdc-tab-header .mat-mdc-tab-label .mat-mdc-tab-label-content {
+    font-size: 0.8rem;
+    padding: 8px 10px;
+  }
+
+  .mat-mdc-tab-group .mat-mdc-tab-body-content {
+    padding: 12px;
+  }
+}

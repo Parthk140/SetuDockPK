@@ -1,0 +1,224 @@
+/* CLI Container */
+.cli-container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #000000;
+  color: #00ff00;
+  font-family: 'Courier New', 'Monaco', 'Consolas', monospace;
+  overflow: hidden;
+}
+
+/* CLI Header */
+.cli-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: #1a1a1a;
+  border-bottom: 1px solid #333;
+  min-height: 48px;
+}
+
+.cli-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cli-icon {
+  color: #00ff00;
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.cli-text {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.cli-container-id {
+  color: #00ff00;
+  font-size: 12px;
+  font-family: 'Courier New', monospace;
+  margin-left: 8px;
+  padding: 2px 6px;
+  background-color: #333;
+  border-radius: 4px;
+}
+
+.cli-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.cli-controls button {
+  color: #00ff00 !important;
+}
+
+.cli-controls button:hover {
+  background-color: #333 !important;
+}
+
+/* CLI Terminal */
+.cli-terminal {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  background-color: #000000;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Command Line */
+.cli-command-line {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.cli-prompt {
+  color: #00ff00;
+  font-weight: bold;
+  margin-right: 8px;
+  user-select: none;
+}
+
+.cli-command {
+  color: #ffffff;
+  font-family: 'Courier New', monospace;
+}
+
+/* CLI Output */
+.cli-output {
+  margin-bottom: 12px;
+  padding-left: 24px;
+}
+
+.cli-output.success {
+  color: #ffffff;
+}
+
+.cli-output.error {
+  color: #ff4444;
+}
+
+.cli-line {
+  margin-bottom: 2px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cli-line-content {
+  font-family: 'Courier New', monospace;
+}
+
+/* Input Line */
+.cli-input-line {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+}
+
+.cli-input {
+  background: transparent;
+  border: none;
+  color: #ffffff;
+  font-family: 'Courier New', monospace;
+  font-size: 14px;
+  outline: none;
+  flex: 1;
+  padding: 4px 0;
+}
+
+.cli-input::placeholder {
+  color: #666666;
+}
+
+.cli-input:disabled {
+  color: #666666;
+  cursor: not-allowed;
+}
+
+/* Quick Commands */
+.cli-quick-commands {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  background-color: #1a1a1a;
+  border-top: 1px solid #333;
+  flex-wrap: wrap;
+}
+
+.quick-label {
+  color: #666666;
+  font-size: 12px;
+  margin-right: 8px;
+}
+
+.quick-btn {
+  color: #00ff00 !important;
+  border-color: #333 !important;
+  font-family: 'Courier New', monospace;
+  font-size: 12px;
+  padding: 4px 8px;
+  min-width: auto;
+}
+
+.quick-btn:hover {
+  background-color: #333 !important;
+  border-color: #00ff00 !important;
+}
+
+/* No Container Selected */
+.cli-no-container {
+  padding: 12px 16px;
+  background-color: #1a1a1a;
+  border-top: 1px solid #333;
+  text-align: center;
+}
+
+.no-container-text {
+  color: #666666;
+  font-size: 12px;
+  font-style: italic;
+}
+
+/* Scrollbar Styling */
+.cli-terminal::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cli-terminal::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+.cli-terminal::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
+}
+
+.cli-terminal::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .cli-terminal {
+    padding: 12px;
+    font-size: 12px;
+  }
+  
+  .cli-quick-commands {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  
+  .quick-label {
+    margin-right: 0;
+    margin-bottom: 4px;
+  }
+}

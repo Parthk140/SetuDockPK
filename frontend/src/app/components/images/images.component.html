@@ -1,0 +1,202 @@
+<div class="images-container">
+  <div class="images-header">
+    <h2>🐳 Docker Images</h2>
+    <div class="images-actions">
+      <button mat-raised-button color="primary" (click)="pullImage()">
+        <mat-icon>download</mat-icon>
+        Pull Image
+      </button>
+      
+      <!-- Prune Options Menu -->
+      <button mat-raised-button [matMenuTriggerFor]="pruneMenu" color="accent">
+        <mat-icon>cleaning_services</mat-icon>
+        Cleanup Options
+        <mat-icon>expand_more</mat-icon>
+      </button>
+      
+      <button mat-icon-button (click)="loadImages()" [disabled]="loading">
+        <mat-icon>refresh</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Prune Menu -->
+  <mat-menu #pruneMenu="matMenu">
+    <button mat-menu-item (click)="pruneUnusedImages()">
+      <mat-icon>image_not_supported</mat-icon>
+      <span>Remove Unused Images</span>
+    </button>
+    <button mat-menu-item (click)="pruneAllImages()">
+      <mat-icon>delete_sweep</mat-icon>
+      <span>Remove All Unused Images (Force)</span>
+    </button>
+    <mat-divider></mat-divider>
+    <button mat-menu-item (click)="pruneContainers()">
+      <mat-icon>storage</mat-icon>
+      <span>Remove Stopped Containers</span>
+    </button>
+    <button mat-menu-item (click)="pruneVolumes()">
+      <mat-icon>folder_special</mat-icon>
+      <span>Remove Unused Volumes</span>
+    </button>
+    <button mat-menu-item (click)="pruneNetworks()">
+      <mat-icon>hub</mat-icon>
+      <span>Remove Unused Networks</span>
+    </button>
+    <mat-divider></mat-divider>
+    <button mat-menu-item (click)="pruneSystem()">
+      <mat-icon>cleaning_services</mat-icon>
+      <span>Complete System Cleanup</span>
+    </button>
+  </mat-menu>
+
+  <!-- System Information -->
+  <div class="system-info-grid" *ngIf="!loading">
+    <mat-card class="system-card">
+      <mat-card-header>
+        <mat-card-title>
+          <mat-icon>storage</mat-icon>
+          System Usage
+        </mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="usage-stats">
+          <div class="stat-item">
+            <span class="stat-label">Images</span>
+            <span class="stat-value">{{ systemInfo.images || 0 }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Containers</span>
+            <span class="stat-value">{{ systemInfo.containers || 0 }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Volumes</span>
+            <span class="stat-value">{{ systemInfo.volumes || 0 }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Networks</span>
+            <span class="stat-value">{{ systemInfo.networks || 0 }}</span>
+          </div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card class="space-card">
+      <mat-card-header>
+        <mat-card-title>
+          <mat-icon>pie_chart</mat-icon>
+          Space Usage
+        </mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="space-stats">
+          <div class="space-item">
+            <span class="space-label">Images</span>
+            <span class="space-value">{{ systemInfo.imagesSize || '0 B' }}</span>
+          </div>
+          <div class="space-item">
+            <span class="space-label">Containers</span>
+            <span class="space-value">{{ systemInfo.containersSize || '0 B' }}</span>
+          </div>
+          <div class="space-item">
+            <span class="space-label">Volumes</span>
+            <span class="space-value">{{ systemInfo.volumesSize || '0 B' }}</span>
+          </div>
+          <div class="space-item">
+            <span class="space-label">Build Cache</span>
+            <span class="space-value">{{ systemInfo.buildCacheSize || '0 B' }}</span>
+          </div>
+        </div>
+        <div class="total-space">
+          <strong>Total: {{ systemInfo.totalSize || '0 B' }}</strong>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  <!-- Loading State -->
+  <div *ngIf="loading" class="loading-container">
+    <mat-spinner diameter="40"></mat-spinner>
+    <p>Loading images...</p>
+  </div>
+
+  <!-- Images Table -->
+  <div *ngIf="!loading" class="images-table-container">
+    <mat-card>
+      <mat-card-content>
+        <div class="table-container">
+          <table mat-table [dataSource]="images" class="images-table">
+            <!-- Repository Column -->
+            <ng-container matColumnDef="repository">
+              <th mat-header-cell *matHeaderCellDef>Repository</th>
+              <td mat-cell *matCellDef="let image">
+                <div class="image-repo">
+                  <strong>{{ getImageRepo(image) }}</strong>
+                </div>
+              </td>
+            </ng-container>
+
+            <!-- Tag Column -->
+            <ng-container matColumnDef="tag">
+              <th mat-header-cell *matHeaderCellDef>Tag</th>
+              <td mat-cell *matCellDef="let image">
+                <mat-chip class="tag-chip">{{ getImageTag(image) }}</mat-chip>
+              </td>
+            </ng-container>
+
+            <!-- Image ID Column -->
+            <ng-container matColumnDef="imageId">
+              <th mat-header-cell *matHeaderCellDef>Image ID</th>
+              <td mat-cell *matCellDef="let image">
+                <code class="image-id">{{ image.id.substring(0, 12) }}</code>
+              </td>
+            </ng-container>
+
+            <!-- Size Column -->
+            <ng-container matColumnDef="size">
+              <th mat-header-cell *matHeaderCellDef>Size</th>
+              <td mat-cell *matCellDef="let image">
+                <span class="size-text">{{ image.size }}</span>
+              </td>
+            </ng-container>
+
+            <!-- Created Column -->
+            <ng-container matColumnDef="created">
+              <th mat-header-cell *matHeaderCellDef>Created</th>
+              <td mat-cell *matCellDef="let image">
+                <span class="created-text">{{ image.created }}</span>
+              </td>
+            </ng-container>
+
+            <!-- Actions Column -->
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef>Actions</th>
+              <td mat-cell *matCellDef="let image">
+                <button mat-icon-button 
+                        matTooltip="Remove Image" 
+                        color="warn" 
+                        (click)="removeImage(image.id)">
+                  <mat-icon>delete</mat-icon>
+                </button>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="['repository','tag','imageId','size','created','actions']"></tr>
+            <tr mat-row *matRowDef="let row; columns: ['repository','tag','imageId','size','created','actions'];"></tr>
+          </table>
+
+          <!-- Empty State -->
+          <div *ngIf="images.length === 0" class="empty-state">
+            <mat-icon class="empty-icon">image_not_supported</mat-icon>
+            <h3>No Docker Images</h3>
+            <p>Pull your first image to get started</p>
+            <button mat-raised-button color="primary" (click)="pullImage()">
+              <mat-icon>download</mat-icon>
+              Pull Image
+            </button>
+          </div>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  </div>
+</div>

@@ -1,0 +1,56 @@
+<div class="cli-container">
+  <!-- CLI Header -->
+  <div class="cli-header">
+    <div class="cli-title">
+      <span class="cli-icon">$</span>
+      <span class="cli-text">Docker Logs CLI</span>
+    </div>
+    <div class="cli-controls">
+      <button mat-icon-button (click)="fetch()" matTooltip="Refresh">
+        <mat-icon>refresh</mat-icon>
+      </button>
+      <button mat-icon-button (click)="clearLogs()" matTooltip="Clear">
+        <mat-icon>clear</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- CLI Terminal -->
+  <div class="cli-terminal">
+    <!-- Command Line -->
+    <div class="cli-command-line" *ngIf="containerId">
+      <span class="cli-prompt">$</span>
+      <span class="cli-command">docker logs {{ containerId | slice:0:12 }} --tail {{ tail }}</span>
+    </div>
+    
+    <!-- Container Selection -->
+    <div class="cli-command-line" *ngIf="!containerId">
+      <span class="cli-prompt">$</span>
+      <mat-select [(value)]="containerId" (selectionChange)="fetch()" class="cli-select">
+        <mat-option *ngFor="let c of containers" [value]="c.id">
+          <span class="cli-option">docker logs {{ c.id | slice:0:12 }} --tail {{ tail }}</span>
+        </mat-option>
+      </mat-select>
+    </div>
+
+    <!-- Log Output -->
+    <div class="cli-output">
+      <div *ngFor="let line of filteredLogs; let i = index" class="cli-line" [ngClass]="getLogLevelClass(line)">
+        <span class="cli-line-number" [class.clickable]="decompileEnabled" (click)="openDecompileViewer(line.message)">{{ i + 1 | number:'3.0' }}</span>
+        <span class="cli-line-content">{{ line.message }}</span>
+      </div>
+      
+      <!-- Empty State -->
+      <div *ngIf="filteredLogs.length === 0 && !loading" class="cli-empty">
+        <span class="cli-prompt">$</span>
+        <span class="cli-empty-text">No logs available. Select a container above.</span>
+      </div>
+      
+      <!-- Loading State -->
+      <div *ngIf="loading" class="cli-loading">
+        <span class="cli-prompt">$</span>
+        <span class="cli-loading-text">Loading logs...</span>
+      </div>
+    </div>
+  </div>
+</div>

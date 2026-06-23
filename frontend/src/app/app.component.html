@@ -1,0 +1,92 @@
+<div class="app-container">
+  <!-- Top Navigation Bar -->
+  <div class="top-navigation">
+    <div class="nav-left">
+      <div class="logo">
+        <mat-icon class="logo-icon">docker</mat-icon>
+        <span class="logo-text">SetuDock</span>
+      </div>
+    </div>
+
+    <div class="nav-center">
+      <div class="nav-tabs">
+        <a class="nav-tab" 
+           routerLink="/dashboard" 
+           routerLinkActive="active"
+           (click)="navigateTo('/dashboard')">
+          <span class="nav-text">Dashboard</span>
+        </a>
+        <a class="nav-tab" 
+           routerLink="/containers" 
+           routerLinkActive="active"
+           (click)="navigateTo('/containers')">
+          <span class="nav-text">Containers</span>
+        </a>
+        <a class="nav-tab" 
+           routerLink="/images" 
+           routerLinkActive="active"
+           (click)="navigateTo('/images')">
+          <span class="nav-text">Images</span>
+        </a>
+        <a class="nav-tab" 
+           routerLink="/settings" 
+           routerLinkActive="active"
+           (click)="navigateTo('/settings')">
+          <span class="nav-text">Settings</span>
+        </a>
+      </div>
+    </div>
+
+    <div class="nav-right">
+      <!-- Connection Status -->
+      <div class="connection-status">
+        <div class="status-dot" 
+             [class.connected]="isConnected"
+             [class.connecting]="isConnecting"
+             [class.disconnected]="!isConnected && !isConnecting"></div>
+        <span class="status-text">
+          {{ isConnected ? 'Connected' : (isConnecting ? 'Connecting...' : 'Disconnected') }}
+        </span>
+      </div>
+
+      <!-- Theme Toggle -->
+      <button mat-icon-button (click)="toggleTheme()" matTooltip="Toggle Theme">
+        <mat-icon>{{ isDarkMode ? 'light_mode' : 'dark_mode' }}</mat-icon>
+      </button>
+
+      <!-- Quick Actions -->
+      <button mat-icon-button [matMenuTriggerFor]="quickMenu" matTooltip="Quick Actions">
+        <mat-icon>more_vert</mat-icon>
+      </button>
+      <mat-menu #quickMenu="matMenu">
+        <button mat-menu-item (click)="dockerService.startAllContainers()">
+          <mat-icon>play_arrow</mat-icon>
+          <span>Start All Containers</span>
+        </button>
+        <button mat-menu-item (click)="dockerService.stopAllContainers()">
+          <mat-icon>stop</mat-icon>
+          <span>Stop All Containers</span>
+        </button>
+        <mat-divider></mat-divider>
+        <button mat-menu-item (click)="dockerService.removeAllStoppedContainers()">
+          <mat-icon>delete_sweep</mat-icon>
+          <span>Remove Stopped Containers</span>
+        </button>
+        <button mat-menu-item (click)="dockerService.clearUnusedImages()">
+          <mat-icon>cleaning_services</mat-icon>
+          <span>Clear Unused Images</span>
+        </button>
+      </mat-menu>
+
+      <!-- Power Button -->
+      <button mat-icon-button matTooltip="Power" (click)="confirmShutdown()">
+        <mat-icon>power_settings_new</mat-icon>
+      </button>
+    </div>
+  </div>
+
+  <!-- Main Content Area -->
+  <div class="main-content">
+    <router-outlet></router-outlet>
+  </div>
+</div>

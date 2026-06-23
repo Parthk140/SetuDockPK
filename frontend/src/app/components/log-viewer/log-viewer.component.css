@@ -1,0 +1,245 @@
+/* CLI Container */
+.cli-container {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #000000;
+  color: #00ff00;
+  font-family: 'Courier New', 'Monaco', 'Consolas', monospace;
+  overflow: hidden;
+}
+
+/* CLI Header */
+.cli-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 16px;
+  background-color: #1a1a1a;
+  border-bottom: 1px solid #333;
+  min-height: 48px;
+}
+
+.cli-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cli-icon {
+  color: #00ff00;
+  font-weight: bold;
+  font-size: 16px;
+}
+
+.cli-text {
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.cli-controls {
+  display: flex;
+  gap: 4px;
+}
+
+.cli-controls button {
+  color: #00ff00 !important;
+}
+
+.cli-controls button:hover {
+  background-color: #333 !important;
+}
+
+/* CLI Terminal */
+.cli-terminal {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+  background-color: #000000;
+}
+
+/* Command Line */
+.cli-command-line {
+  display: flex;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.cli-prompt {
+  color: #00ff00;
+  font-weight: bold;
+  margin-right: 8px;
+  user-select: none;
+}
+
+.cli-command {
+  color: #ffffff;
+  font-family: 'Courier New', monospace;
+}
+
+.cli-select {
+  color: #ffffff !important;
+  font-family: 'Courier New', monospace;
+}
+
+.cli-select .mat-mdc-select-value {
+  color: #ffffff !important;
+}
+
+.cli-select .mat-mdc-select-arrow {
+  color: #00ff00 !important;
+}
+
+.cli-option {
+  color: #ffffff;
+  font-family: 'Courier New', monospace;
+}
+
+/* CLI Output */
+.cli-output {
+  font-size: 13px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.cli-line {
+  display: flex;
+  margin-bottom: 2px;
+  min-height: 18px;
+}
+
+.cli-line-number {
+  color: #666666;
+  margin-right: 12px;
+  width: 40px;
+  text-align: right;
+  font-size: 11px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.cli-line-number.clickable {
+  color: #00ff00;
+  cursor: pointer;
+  text-decoration: underline;
+  transition: all 0.2s ease;
+}
+
+.cli-line-number.clickable:hover {
+  color: #ffffff;
+  background-color: rgba(0, 255, 0, 0.2);
+  border-radius: 3px;
+  padding: 2px 4px;
+}
+
+.cli-line-content {
+  color: #ffffff;
+  flex: 1;
+  font-family: 'Courier New', monospace;
+}
+
+/* Log Level Colors */
+.cli-line.error {
+  background-color: rgba(255, 0, 0, 0.1);
+}
+
+.cli-line.error .cli-line-content {
+  color: #ff4444;
+}
+
+.cli-line.warning {
+  background-color: rgba(255, 165, 0, 0.1);
+}
+
+.cli-line.warning .cli-line-content {
+  color: #ffaa00;
+}
+
+.cli-line.info {
+  background-color: rgba(0, 255, 255, 0.05);
+}
+
+.cli-line.info .cli-line-content {
+  color: #00ffff;
+}
+
+.cli-line.debug {
+  background-color: rgba(128, 128, 128, 0.1);
+}
+
+.cli-line.debug .cli-line-content {
+  color: #888888;
+}
+
+/* Empty and Loading States */
+.cli-empty,
+.cli-loading {
+  display: flex;
+  align-items: center;
+  color: #666666;
+  font-style: italic;
+  margin-top: 20px;
+}
+
+.cli-empty-text,
+.cli-loading-text {
+  color: #666666;
+  font-family: 'Courier New', monospace;
+}
+
+/* Scrollbar Styling */
+.cli-terminal::-webkit-scrollbar {
+  width: 8px;
+}
+
+.cli-terminal::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+.cli-terminal::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
+}
+
+.cli-terminal::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Material Design Overrides */
+::ng-deep .cli-select .mat-mdc-select-panel {
+  background-color: #1a1a1a !important;
+  border: 1px solid #333 !important;
+}
+
+::ng-deep .cli-select .mat-mdc-option {
+  color: #ffffff !important;
+  background-color: #1a1a1a !important;
+}
+
+::ng-deep .cli-select .mat-mdc-option:hover {
+  background-color: #333 !important;
+}
+
+::ng-deep .cli-select .mat-mdc-option.mdc-list-item--selected {
+  background-color: #00ff00 !important;
+  color: #000000 !important;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .cli-terminal {
+    padding: 12px;
+  }
+  
+  .cli-line {
+    font-size: 12px;
+  }
+  
+  .cli-line-number {
+    width: 30px;
+    margin-right: 8px;
+  }
+}

@@ -1,0 +1,143 @@
+.setup-page {
+  width: 100%;
+  min-height: calc(100vh - 64px);
+  background: #0a0a0f;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.setup-container {
+  max-width: 900px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  padding: 40px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+}
+
+.setup-header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.setup-title {
+  font-size: 2.5rem;
+  font-weight: 800;
+  margin: 0 0 12px 0;
+  background: linear-gradient(135deg, #00d4ff 0%, #5b8def 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.setup-subtitle {
+  font-size: 1.125rem;
+  color: rgba(255, 255, 255, 0.7);
+  margin: 0;
+}
+
+.setup-tabs {
+  margin-bottom: 32px;
+  
+  ::ng-deep .mat-mdc-tab-header {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  
+  ::ng-deep .mat-mdc-tab-label {
+    color: rgba(255, 255, 255, 0.7);
+    font-weight: 500;
+    
+    &.mdc-tab--active {
+      color: #00d4ff;
+    }
+  }
+  
+  ::ng-deep .mat-mdc-tab-body-content {
+    padding: 24px 0;
+  }
+}
+
+.tab-content {
+  min-height: 400px;
+}
+
+.docker-setup-wrapper {
+  ::ng-deep .docker-setup-container {
+    background: transparent;
+    padding: 0;
+    
+    .header {
+      display: none; // Hide header since we have our own
+    }
+  }
+}
+
+.tab-header {
+  margin-bottom: 24px;
+  
+  h2 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    margin: 0 0 12px 0;
+    color: #ffffff;
+  }
+  
+  .tab-description {
+    font-size: 1rem;
+    color: rgba(255, 255, 255, 0.7);
+    margin: 0;
+    line-height: 1.6;
+  }
+  
+  .status-message {
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 0.9375rem;
+    margin: 16px 0 0 0;
+    
+    &.success {
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: #10b981;
+    }
+    
+    &.warning {
+      background: rgba(251, 191, 36, 0.1);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      color: #fbbf24;
+    }
+  }
+}
+
+.setup-actions {
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.skip-button {
+  color: rgba(255, 255, 255, 0.6);
+  
+  &:hover {
+    color: rgba(255, 255, 255, 0.9);
+  }
+}
+
+@media (max-width: 768px) {
+  .setup-container {
+    padding: 24px;
+  }
+  
+  .setup-title {
+    font-size: 2rem;
+  }
+  
+  .tab-content {
+    min-height: 300px;
+  }
+}

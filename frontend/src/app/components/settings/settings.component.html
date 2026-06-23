@@ -1,0 +1,349 @@
+<div class="settings-container">
+  <div class="settings-header">
+    <h2>Settings</h2>
+    <p class="subtitle">Configure SetuDockPK preferences and integrations</p>
+  </div>
+
+  <mat-tab-group class="settings-tabs">
+    <!-- AI Configuration Tab -->
+    <mat-tab label="AI Configuration">
+      <div class="settings-content">
+        <div class="settings-section">
+          <div class="section-header">
+            <mat-icon>psychology</mat-icon>
+            <h3>AI Assistant Configuration</h3>
+            <p>Configure AI provider for Docker assistance and troubleshooting</p>
+          </div>
+
+          <div class="settings-card">
+            <mat-form-field appearance="outline" class="full-width">
+              <mat-label>AI Provider</mat-label>
+              <mat-select [(value)]="aiSettings.provider" (selectionChange)="onAiProviderChange()">
+                <mat-option value="openai">OpenAI GPT</mat-option>
+                <mat-option value="anthropic">Anthropic Claude</mat-option>
+                <mat-option value="github">GitHub Copilot</mat-option>
+                <mat-option value="google">Google Gemini</mat-option>
+                <mat-option value="mistral">Mistral AI</mat-option>
+                <mat-option value="disabled">Disabled</mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <!-- API Key for non-GitHub providers -->
+            <mat-form-field appearance="outline" class="full-width" *ngIf="aiSettings.provider !== 'disabled' && aiSettings.provider !== 'github'">
+              <mat-label>API Key</mat-label>
+              <input matInput type="password" [(ngModel)]="aiSettings.apiKey" [placeholder]="getApiKeyPlaceholder()">
+              <mat-hint>{{ getApiKeyHint() }}</mat-hint>
+            </mat-form-field>
+
+            <!-- GitHub Username/Password -->
+            <div *ngIf="aiSettings.provider === 'github'" class="github-credentials">
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>GitHub Username</mat-label>
+                <input matInput type="text" [(ngModel)]="aiSettings.username" placeholder="your-github-username">
+                <mat-hint>Your GitHub username (same as IntelliJ)</mat-hint>
+              </mat-form-field>
+              
+              <mat-form-field appearance="outline" class="full-width">
+                <mat-label>GitHub Password</mat-label>
+                <input matInput type="password" [(ngModel)]="aiSettings.password" placeholder="Your GitHub password">
+                <mat-hint>Your GitHub password or Personal Access Token</mat-hint>
+              </mat-form-field>
+            </div>
+
+            <mat-form-field appearance="outline" class="full-width" *ngIf="aiSettings.provider !== 'disabled'">
+              <mat-label>Model</mat-label>
+              <mat-select [(value)]="aiSettings.model">
+                <mat-option *ngFor="let model of availableModels" [value]="model.value">
+                  {{ model.name }}
+                </mat-option>
+              </mat-select>
+            </mat-form-field>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="aiSettings.enabled" class="settings-toggle">
+                Enable AI Assistant
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="aiSettings.autoSuggest" class="settings-toggle">
+                Auto-suggest Docker commands
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-actions">
+              <button mat-raised-button color="primary" (click)="saveAiSettings()">
+                <mat-icon>save</mat-icon>
+                Save AI Settings
+              </button>
+              <button mat-button (click)="testAiConnection()">
+                <mat-icon>wifi_tethering</mat-icon>
+                Test Connection
+              </button>
+            </div>
+          </div>
+
+          <!-- AI Provider Info Card -->
+          <div class="settings-card" *ngIf="aiSettings.provider !== 'disabled'">
+            <h4>Provider Information</h4>
+            <div class="provider-info">
+              <div class="info-item" *ngIf="aiSettings.provider === 'openai'">
+                <strong>OpenAI GPT:</strong> Most popular AI provider with GPT-4 and GPT-3.5 models. 
+                <a href="https://platform.openai.com/api-keys" target="_blank">Get API Key</a>
+              </div>
+              <div class="info-item" *ngIf="aiSettings.provider === 'anthropic'">
+                <strong>Anthropic Claude:</strong> Advanced AI with strong reasoning capabilities.
+                <a href="https://console.anthropic.com/" target="_blank">Get API Key</a>
+              </div>
+              <div class="info-item" *ngIf="aiSettings.provider === 'github'">
+                <strong>GitHub Copilot:</strong> AI pair programmer for developers. Use your GitHub username and password (same as IntelliJ).
+                <a href="https://github.com/settings/tokens" target="_blank">Get Personal Access Token</a>
+              </div>
+              <div class="info-item" *ngIf="aiSettings.provider === 'google'">
+                <strong>Google Gemini:</strong> Google's latest AI model with multimodal capabilities.
+                <a href="https://makersuite.google.com/app/apikey" target="_blank">Get API Key</a>
+              </div>
+              <div class="info-item" *ngIf="aiSettings.provider === 'mistral'">
+                <strong>Mistral AI:</strong> European AI company with efficient open-source models.
+                <a href="https://console.mistral.ai/" target="_blank">Get API Key</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mat-tab>
+
+    <!-- Decompile Viewer Tab -->
+    <mat-tab label="Decompile Viewer">
+      <div class="settings-content">
+        <div class="settings-section">
+          <div class="section-header">
+            <mat-icon>code</mat-icon>
+            <h3>Decompile Viewer</h3>
+            <p>Open decompiled source directly inside the UI</p>
+          </div>
+
+          <div class="settings-card">
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="ideSettings.enabled" class="settings-toggle">
+                Enable Decompile Viewer
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="ideSettings.clickToOpen" class="settings-toggle">
+                Click on error line numbers to open the viewer
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-actions">
+              <button mat-raised-button color="primary" (click)="saveIdeSettings()">
+                <mat-icon>save</mat-icon>
+                Save Viewer Settings
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <h4>Preview</h4>
+            <div class="ide-preview">
+              <div class="log-line error">
+                <span class="line-number">42</span>
+                <span class="log-content">Error: Null pointer in /app/src/main/java/com/demo/App.java:42</span>
+              </div>
+              <p class="preview-hint">Click line numbers in logs to open the decompile viewer</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </mat-tab>
+
+    <!-- VM Settings Tab -->
+    <mat-tab label="VM Settings">
+      <div class="settings-content">
+        <!-- Loading Spinner -->
+        <div *ngIf="isLoading" class="loading-container">
+          <mat-spinner diameter="50"></mat-spinner>
+          <p>Loading system information and calculating resource limits...</p>
+        </div>
+        
+        <!-- VM Settings Content -->
+        <div *ngIf="!isLoading" class="settings-section">
+          <div class="section-header">
+            <mat-icon>memory</mat-icon>
+            <h3>Virtual Machine Settings</h3>
+            <p>Configure WSL2 and Docker resource allocation</p>
+          </div>
+
+          <!-- Memory Settings -->
+          <div class="settings-card">
+            <h4>Memory Allocation</h4>
+            <div class="slider-container">
+              <label>RAM: {{ vmSettings.memory }} GB 
+                <span class="current-value" *ngIf="systemInfo">(Current: {{ getCurrentMemory() }} GB)</span>
+              </label>
+              <div class="custom-slider memory-slider">
+                <input 
+                  type="range" 
+                  [min]="sliderLimits.memory.min" 
+                  [max]="sliderLimits.memory.max" 
+                  step="1" 
+                  [value]="vmSettings.memory"
+                  (input)="onMemoryChange($event)"
+                  class="slider-input">
+                <div class="slider-track">
+                  <div class="slider-fill" [style.width.%]="getSliderPercentage(vmSettings.memory, sliderLimits.memory.min, sliderLimits.memory.max)"></div>
+                  <div class="slider-thumb" [style.left.%]="getSliderPercentage(vmSettings.memory, sliderLimits.memory.min, sliderLimits.memory.max)"></div>
+                </div>
+              </div>
+              <div class="slider-hints">
+                <span>{{ sliderLimits.memory.min }} GB</span>
+                <span>{{ sliderLimits.memory.max }} GB</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- CPU Settings -->
+          <div class="settings-card">
+            <h4>CPU Allocation</h4>
+            <div class="slider-container">
+              <label>CPU Cores: {{ vmSettings.cpuCores }}
+                <span class="current-value" *ngIf="systemInfo">(Current: {{ getCurrentCpu() }} cores)</span>
+              </label>
+              <div class="custom-slider cpu-slider">
+                <input 
+                  type="range" 
+                  [min]="sliderLimits.cpu.min" 
+                  [max]="sliderLimits.cpu.max" 
+                  step="1" 
+                  [value]="vmSettings.cpuCores"
+                  (input)="onCpuChange($event)"
+                  class="slider-input">
+                <div class="slider-track">
+                  <div class="slider-fill" [style.width.%]="getSliderPercentage(vmSettings.cpuCores, sliderLimits.cpu.min, sliderLimits.cpu.max)"></div>
+                  <div class="slider-thumb" [style.left.%]="getSliderPercentage(vmSettings.cpuCores, sliderLimits.cpu.min, sliderLimits.cpu.max)"></div>
+                </div>
+              </div>
+              <div class="slider-hints">
+                <span>{{ sliderLimits.cpu.min }} Core{{ sliderLimits.cpu.min > 1 ? 's' : '' }}</span>
+                <span>{{ sliderLimits.cpu.max }} Cores</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Swap Memory Settings -->
+          <div class="settings-card">
+            <h4>Swap Memory</h4>
+            <div class="slider-container">
+              <label>Swap: {{ vmSettings.swapMemory }} GB
+                <span class="current-value" *ngIf="systemInfo">(Current: {{ vmSettings.swapMemory }} GB)</span>
+              </label>
+              <div class="custom-slider swap-slider">
+                <input 
+                  type="range" 
+                  [min]="sliderLimits.swap.min" 
+                  [max]="sliderLimits.swap.max" 
+                  step="1" 
+                  [value]="vmSettings.swapMemory"
+                  (input)="onSwapChange($event)"
+                  class="slider-input">
+                <div class="slider-track">
+                  <div class="slider-fill" [style.width.%]="getSliderPercentage(vmSettings.swapMemory, sliderLimits.swap.min, sliderLimits.swap.max)"></div>
+                  <div class="slider-thumb" [style.left.%]="getSliderPercentage(vmSettings.swapMemory, sliderLimits.swap.min, sliderLimits.swap.max)"></div>
+                </div>
+              </div>
+              <div class="slider-hints">
+                <span>{{ sliderLimits.swap.min }} GB</span>
+                <span>{{ sliderLimits.swap.max }} GB</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Disk Settings -->
+          <div class="settings-card">
+            <h4>Disk Settings</h4>
+            <div class="settings-row">
+              <mat-form-field appearance="outline" class="half-width">
+                <mat-label>Docker Data Directory</mat-label>
+                <input matInput [(ngModel)]="vmSettings.dataDirectory" placeholder="C:\DockerData">
+                <mat-icon matSuffix>folder</mat-icon>
+              </mat-form-field>
+              
+              <button mat-button (click)="browseDirectory()" class="browse-btn">
+                <mat-icon>folder_open</mat-icon>
+                Browse
+              </button>
+            </div>
+
+            <div class="settings-row">
+              <mat-form-field appearance="outline" class="half-width">
+                <mat-label>Disk Size Limit</mat-label>
+                <input matInput type="number" [(ngModel)]="vmSettings.diskLimit" min="20" max="500">
+                <span matSuffix>GB</span>
+              </mat-form-field>
+            </div>
+          </div>
+
+          <!-- Network Settings -->
+          <div class="settings-card">
+            <h4>Network Settings</h4>
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="vmSettings.exposeDockerPort" class="settings-toggle">
+                Expose Docker daemon port (2375)
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="vmSettings.useProxy" class="settings-toggle">
+                Use proxy for Docker Hub
+              </mat-slide-toggle>
+            </div>
+
+            <mat-form-field appearance="outline" class="full-width" *ngIf="vmSettings.useProxy">
+              <mat-label>Proxy URL</mat-label>
+              <input matInput [(ngModel)]="vmSettings.proxyUrl" placeholder="http://proxy.company.com:8080">
+            </mat-form-field>
+          </div>
+
+          <!-- Advanced Settings -->
+          <div class="settings-card">
+            <h4>Advanced Settings</h4>
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="vmSettings.enableExperimental" class="settings-toggle">
+                Enable experimental features
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="vmSettings.enableBuildKit" class="settings-toggle">
+                Enable BuildKit for faster builds
+              </mat-slide-toggle>
+            </div>
+
+            <div class="settings-row">
+              <mat-slide-toggle [(ngModel)]="vmSettings.autoStart" class="settings-toggle">
+                Auto-start Docker on system boot
+              </mat-slide-toggle>
+            </div>
+
+          </div>
+
+          <div class="settings-actions">
+            <button mat-raised-button color="primary" (click)="saveVmSettings()">
+              <mat-icon>save</mat-icon>
+              Save VM Settings
+            </button>
+            <button mat-button (click)="applyVmSettings()">
+              <mat-icon>refresh</mat-icon>
+              Apply Changes
+            </button>
+            <button mat-button color="warn" (click)="resetVmSettings()">
+              <mat-icon>restore</mat-icon>
+              Reset to Defaults
+            </button>
+          </div>
+        </div>
+      </div>
+    </mat-tab>
+  </mat-tab-group>
+</div>

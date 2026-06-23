@@ -1,0 +1,25 @@
+version = 2
+root = "/var/lib/containerd"
+state = "/run/containerd"
+
+[grpc]
+  address = "/run/containerd/containerd.sock"
+
+[debug]
+  level = "info"
+
+[plugins]
+  [plugins."io.containerd.internal.v1.opt"]
+    path = "/opt/containerd"
+
+  [plugins."io.containerd.runtime.v1.linux"]
+    runtime = "/usr/local/bin/runc"
+
+  [plugins."io.containerd.runc.v2"]
+    binary = "/usr/local/bin/runc"
+    systemd_cgroup = false
+
+  # CRI disabled for first bring-up; remove this block if you need CRI later.
+  #[plugins."io.containerd.grpc.v1.cri"]
+  #  sandbox_image = "registry.k8s.io/pause:3.9"
+  #  systemd_cgroup = false

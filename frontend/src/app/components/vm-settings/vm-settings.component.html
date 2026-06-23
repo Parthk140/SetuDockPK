@@ -1,0 +1,144 @@
+<div class="vm-settings-container">
+  <div class="header">
+    <h2>
+      <mat-icon class="header-icon">settings</mat-icon>
+      Virtual Machine Settings
+    </h2>
+    <div class="header-subtitle">Configure WSL2 and Docker resource allocation</div>
+    <div class="status-indicator" [class.connected]="vmStatus?.running" [class.disconnected]="!vmStatus?.running">
+      <mat-icon>{{ vmStatus?.running ? 'check_circle' : 'error' }}</mat-icon>
+      <span>{{ vmStatus?.running ? 'Connected' : 'Disconnected' }}</span>
+    </div>
+  </div>
+
+  <div class="content" *ngIf="vmStatus">
+    <!-- VM Status Card -->
+    <mat-card class="status-card">
+      <mat-card-header>
+        <mat-card-title>VM Status</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="status-info">
+          <div class="status-item">
+            <mat-icon>memory</mat-icon>
+            <span>CPUs: {{ vmStatus.config.cpus }}</span>
+          </div>
+          <div class="status-item">
+            <mat-icon>storage</mat-icon>
+            <span>Memory: {{ vmStatus.config.memory }}</span>
+          </div>
+          <div class="status-item">
+            <mat-icon>hard_drive</mat-icon>
+            <span>Disk: {{ vmStatus.config.disk }}</span>
+          </div>
+          <div class="status-item" *ngIf="vmStatus.dockerEndpoint">
+            <mat-icon>link</mat-icon>
+            <span>Docker: {{ vmStatus.dockerEndpoint }}</span>
+          </div>
+        </div>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-raised-button 
+                color="primary" 
+                (click)="startVM()" 
+                [disabled]="vmStatus.running || isLoading">
+          <mat-icon>play_arrow</mat-icon>
+          Start VM
+        </button>
+        <button mat-raised-button 
+                color="warn" 
+                (click)="stopVM()" 
+                [disabled]="!vmStatus.running || isLoading">
+          <mat-icon>stop</mat-icon>
+          Stop VM
+        </button>
+      </mat-card-actions>
+    </mat-card>
+
+    <!-- VM Configuration Card -->
+    <mat-card class="config-card">
+      <mat-card-header>
+        <mat-card-title>VM Configuration</mat-card-title>
+        <mat-card-subtitle>Adjust VM resources (requires VM restart)</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <div class="config-form">
+          <!-- Memory Allocation -->
+          <div class="config-item slider-item">
+            <div class="slider-header">
+              <label>Memory Allocation</label>
+              <span class="current-value">RAM: {{ currentMemory }} GB (Current: {{ currentMemory }} GB)</span>
+            </div>
+            <mat-slider 
+              min="2" 
+              [max]="maxMemory" 
+              step="1" 
+              [(ngModel)]="currentMemory"
+              (slideend)="onMemoryChange($event)"
+              class="resource-slider">
+            </mat-slider>
+            <div class="slider-labels">
+              <span class="min-label">2 GB</span>
+              <span class="max-label">{{ maxMemory }} GB</span>
+            </div>
+          </div>
+
+          <!-- CPU Allocation -->
+          <div class="config-item slider-item">
+            <div class="slider-header">
+              <label>CPU Allocation</label>
+              <span class="current-value">CPU Cores: {{ currentCpus }} (Current: {{ currentCpus }} cores)</span>
+            </div>
+            <mat-slider 
+              min="1" 
+              [max]="maxCpus" 
+              step="1" 
+              [(ngModel)]="currentCpus"
+              (slideend)="onCpuChange($event)"
+              class="resource-slider">
+            </mat-slider>
+            <div class="slider-labels">
+              <span class="min-label">1 Core</span>
+              <span class="max-label">{{ maxCpus }} Cores</span>
+            </div>
+          </div>
+
+          <!-- Swap Memory -->
+          <div class="config-item slider-item">
+            <div class="slider-header">
+              <label>Swap Memory</label>
+              <span class="current-value">Swap: {{ currentSwap }} GB (Current: {{ currentSwap }} GB)</span>
+            </div>
+            <mat-slider 
+              min="1" 
+              [max]="maxSwap" 
+              step="1" 
+              [(ngModel)]="currentSwap"
+              (slideend)="onSwapChange($event)"
+              class="resource-slider">
+            </mat-slider>
+            <div class="slider-labels">
+              <span class="min-label">1 GB</span>
+              <span class="max-label">{{ maxSwap }} GB</span>
+            </div>
+          </div>
+        </div>
+      </mat-card-content>
+      <mat-card-actions>
+        <button mat-raised-button 
+                color="primary" 
+                (click)="updateConfig()" 
+                [disabled]="isLoading">
+          <mat-icon>save</mat-icon>
+          Save Configuration
+        </button>
+      </mat-card-actions>
+    </mat-card>
+  </div>
+
+  <!-- Loading Spinner -->
+  <div class="loading-container" *ngIf="isLoading">
+    <mat-spinner></mat-spinner>
+    <p>Processing...</p>
+  </div>
+</div>

@@ -1,0 +1,9 @@
+# This directory will contain Docker binaries for bundling
+# Run scripts/download-binaries.bat to populate this directory
+# Or manually place Linux x86_64 binaries here:
+# - docker
+# - dockerd  
+# - containerd
+# - runc
+# - nerdctl (optional)
+# - tini (optional)
