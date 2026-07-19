@@ -13,6 +13,9 @@ import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 
+import com.docker.setudockpk.service.WSLDistroSetupService;
+import java.util.concurrent.TimeUnit;
+
 @RestController
 @RequestMapping("/api/system")
 @CrossOrigin(origins = "*")
@@ -22,6 +25,9 @@ public class SystemController {
 
     @Autowired
     private DockerApiService dockerApiService;
+
+    @Autowired
+    private WSLDistroSetupService wslDistroSetupService;
 
     @GetMapping("/info")
     public ResponseEntity<Map<String, Object>> getSystemInfo() {
@@ -185,29 +191,52 @@ public class SystemController {
             boolean pruneContainers = options.getOrDefault("containers", false);
             boolean pruneVolumes = options.getOrDefault("volumes", false);
             boolean pruneNetworks = options.getOrDefault("networks", false);
+            boolean pruneImagesAll = options.getOrDefault("imagesAll", false);
 
-            log.info(" Starting Docker system prune operation");
+            log.info("🗑️ Starting Docker system prune operation");
 
             Map<String, Object> response = new HashMap<>();
-            response.put("success", true);
-            response.put("message", "System prune completed");
-            
-            // In a real implementation, you would call Docker's prune APIs
-            // For now, we'll simulate the operation
-            if (pruneImages) {
-                log.info(" Pruning unused images");
-            }
+            Map<String, Object> pruneResults = new HashMap<>();
+
             if (pruneContainers) {
-                log.info(" Pruning stopped containers");
+                var result = dockerApiService.pruneContainers();
+                pruneResults.put("containers", result);
+                log.info("✅ Containers pruned: {}", result);
+            }
+            if (pruneImages) {
+                var result = dockerApiService.pruneImages(false);
+                pruneResults.put("images", result);
+                log.info("✅ Images pruned: {}", result);
+            }
+            if(pruneImagesAll)
+            {
+                var result = dockerApiService.pruneImages(true);
+                pruneResults.put("images", result);
+                log.info("✅ Images pruned: {}", result);
             }
             if (pruneVolumes) {
-                log.info(" Pruning unused volumes");
-            }
-            if (pruneNetworks) {
-                log.info(" Pruning unused networks");
+                var result = dockerApiService.pruneVolumes();
+                pruneResults.put("volumes", result);
+                log.info("✅ Volumes pruned: {}", result);
             }
 
-            log.info(" Docker system prune operation completed");
+            // Run fstrim after prune — safe, no shutdown needed
+            // marks freed blocks so compaction is faster later
+            try {
+                new ProcessBuilder("wsl", "-d", "SetuDockPK",
+                    "--exec", "fstrim", "-v", "/")
+                    .start().waitFor(20, TimeUnit.SECONDS);
+                log.info("✅ fstrim completed after prune");
+            } catch (Exception e) {
+                log.warn("⚠️ fstrim failed (non-critical): {}", e.getMessage());
+            }
+
+            response.put("success", true);
+            response.put("results", pruneResults);
+            response.put("diskCompactionPending", true);
+            response.put("message", "Pruned successfully. Reclaim Windows disk space now?");
+
+            log.info("✅ Docker system prune completed");
             return ResponseEntity.ok(response);
             
         } catch (Exception e) {
@@ -218,7 +247,57 @@ public class SystemController {
             ));
         }
     }
+    @PostMapping("/compact-now")
+    public ResponseEntity<Map<String, Object>> compactNow() {
+        try {
+            log.info("🗜️ User requested immediate disk compaction");
 
+            // Shutdown WSL2 so VHDX unlocks
+            new ProcessBuilder("wsl", "--shutdown")
+                    .start().waitFor(15, TimeUnit.SECONDS);
+            log.info("✅ WSL2 shutdown for compaction");
+
+            // Compact VHDX via diskpart
+            String vhdxPath = Paths.get(System.getProperty("user.home"),
+                    ".setudock", "wsl", "SetuDockPK", "ext4.vhdx").toString();
+
+            String script = "select vdisk file=\"" + vhdxPath + "\"\r\n" +
+                    "attach vdisk readonly\r\ncompact vdisk\r\ndetach vdisk\r\nexit\r\n";
+
+            Path scriptFile = Files.createTempFile("diskpart-", ".txt");
+            Files.writeString(scriptFile, script);
+
+// Run diskpart elevated via PowerShell
+            new ProcessBuilder(
+                    "powershell", "-Command",
+                    "Start-Process diskpart -ArgumentList '/s " + scriptFile.toString() + "' " +
+                            "-Verb RunAs -Wait")
+                    .start().waitFor(120, TimeUnit.SECONDS);
+
+            Files.deleteIfExists(scriptFile);
+            log.info("✅ VHDX compaction completed");
+
+            // Restart Docker services
+            // Wait for WSL to fully stop before restarting
+            Thread.sleep(3000);
+
+// Restart Docker services
+            wslDistroSetupService.startDockerServices();
+            log.info("✅ Docker restarted after compaction");
+
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "message", "Disk compacted and Docker restarted successfully"
+            ));
+
+        } catch (Exception e) {
+            log.error("❌ Compact now failed: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError().body(Map.of(
+                    "success", false,
+                    "message", "Compaction failed: " + e.getMessage()
+            ));
+        }
+    }
     private String formatBytes(long bytes) {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);

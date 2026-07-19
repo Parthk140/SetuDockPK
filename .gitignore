@@ -19,7 +19,6 @@ HELP.md
 *.exe
 *.cfg
 .jpackage.xml
-
 ### Frontend (Angular) ###
 frontend/node_modules/
 frontend/dist/
@@ -83,3 +82,4 @@ $RECYCLE.BIN/
 ### Misc ###
 dir
 extracted
+.gradle

@@ -19,7 +19,14 @@
       </button>
     </div>
   </div>
-
+    <!-- Compaction loader overlay -->
+    <div *ngIf="isCompacting" class="compacting-overlay">
+        <div class="compacting-content">
+            <mat-spinner diameter="50"></mat-spinner>
+            <p>Compacting disk space...</p>
+            <p class="compacting-sub">Docker will restart automatically. Please wait.</p>
+        </div>
+    </div>
   <!-- Prune Menu -->
   <mat-menu #pruneMenu="matMenu">
     <button mat-menu-item (click)="pruneUnusedImages()">

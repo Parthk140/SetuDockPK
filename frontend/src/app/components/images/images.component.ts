@@ -32,6 +32,7 @@ interface SystemInfo {
 export class ImagesComponent implements OnInit {
   images: Image[] = [];
   loading = false;
+  isCompacting=false;
   systemInfo: SystemInfo = {
     images: 0,
     containers: 0,
@@ -182,7 +183,7 @@ export class ImagesComponent implements OnInit {
   // Prune Methods
   pruneUnusedImages(): void {
     if (confirm('Remove unused images? This will remove dangling images that are not referenced by any container.')) {
-      this.http.post('/api/system/prune', { images: true })
+      this.http.post('/api/system/prune', { imagesAll: true })
         .subscribe({
           next: (response: any) => {
             this.showPruneResult('Images', response);
@@ -279,13 +280,56 @@ export class ImagesComponent implements OnInit {
   }
 
   private showPruneResult(type: string, response: any): void {
-    const spaceReclaimed = response.spaceReclaimed || '0 B';
-    const itemsRemoved = response.itemsRemoved || 0;
-    
+    const results = response.results || {};
+    let totalItems = 0;
+    let totalSpace = '';
+
+    // Sum up results across all prune types
+    Object.values(results).forEach((r: any) => {
+        totalItems += (r.imagesDeleted || r.containersDeleted || r.volumesDeleted || 0);
+    });
+
     this.snackBar.open(
-      ` ${type} cleanup completed! Removed ${itemsRemoved} items, freed ${spaceReclaimed}`,
-      'Close',
-      { duration: 5000 }
+        `✅ ${type} cleanup completed! Removed ${totalItems} items.`,
+        'Close',
+        { duration: 3000 }
     );
-  }
+
+    // Ask about disk compaction if pending
+    if (response.diskCompactionPending) {
+        setTimeout(() => {
+            const reclaim = confirm(
+                'Windows disk space can be reclaimed now.\n\n' +
+                'This will briefly restart Docker (running containers will stop).\n\n' +
+                'Reclaim disk space now?'
+            );
+            if (reclaim) {
+                this.isCompacting=true;
+                this.http.post('/api/system/compact-now', {}).subscribe({
+                    next: () => {
+                        this.isCompacting=false;
+                        this.snackBar.open(
+                            '✅ Disk compacted and Docker restarted successfully',
+                            'Close',
+                            { duration: 5000 }
+                        );
+                    },
+                    error: (error) => {
+                        this.snackBar.open(
+                            '❌ Compaction failed: ' + error.message,
+                            'Close',
+                            { duration: 5000 }
+                        );
+                    }
+                });
+            } else {
+                this.snackBar.open(
+                    'ℹ️ Space will be reclaimed automatically when SetuDockPK restarts',
+                    'Close',
+                    { duration: 5000 }
+                );
+            }
+        }, 500); // small delay so prune snackbar shows first
+    }
+}
 }

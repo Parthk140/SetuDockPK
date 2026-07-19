@@ -90,22 +90,7 @@ export class LogViewerComponent implements OnInit, OnChanges {
     this.loading = true;
     this.dockerService.getContainerLogs(this.containerId, this.tail).subscribe({
       next: (text) => {
-        this.logs = text || '';
-        
-        // If no logs, add some demo data for testing
-        if (!this.logs || this.logs.trim() === '') {
-          this.logs = `2025-01-04T23:02:15.123Z [INFO] Starting nginx server
-2025-01-04T23:02:15.124Z [INFO] Configuration loaded successfully
-2025-01-04T23:02:15.125Z [DEBUG] Initializing worker processes
-2025-01-04T23:02:15.126Z [WARN] Using default configuration
-2025-01-04T23:02:15.127Z [INFO] Server listening on port 80
-2025-01-04T23:02:15.128Z [ERROR] Failed to connect to upstream server
-2025-01-04T23:02:15.129Z [INFO] Request processed successfully
-2025-01-04T23:02:15.130Z [DEBUG] Cache hit for static file
-2025-01-04T23:02:15.131Z [WARN] Slow request detected
-2025-01-04T23:02:15.132Z [INFO] Connection established`;
-        }
-        
+        this.logs = text || '';        
         this.parseLogs();
         this.applyFilter();
         this.calculateStats();

@@ -6,6 +6,15 @@ import com.github.dockerjava.api.command.ExecCreateCmdResponse;
 import com.github.dockerjava.api.model.Container;
 import com.github.dockerjava.api.model.Image;
 import com.github.dockerjava.api.model.Info;
+import com.github.dockerjava.api.model.PruneType;
+import com.github.dockerjava.api.async.ResultCallback;
+import com.github.dockerjava.api.async.ResultCallbackTemplate;
+import com.github.dockerjava.api.model.Statistics;
+import com.github.dockerjava.api.model.CpuStatsConfig;
+import com.github.dockerjava.api.model.MemoryStatsConfig;
+import com.github.dockerjava.api.model.StatisticNetworksConfig;
+
+
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -14,6 +23,12 @@ import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import  com.docker.setudockpk.model.ContainerStatsDto ;
 
 @Slf4j
 @Service
@@ -25,9 +40,14 @@ public class DockerApiService {
     @Autowired
     private DockerClientFactory dockerClientFactory;
 
+    @Autowired
+    private WSLDistroSetupService wslDistroSetupService;
+
     private DockerClient dockerClient;
     private boolean isInitialized = false;
-
+    private static String IMAGES_DELETED="ImagesDeleted";
+    private static String CONTAINERS_DELETED="ContainersDeleted";
+    private static String VOLUMES_DELETED="VolumesDeleted";
     public void initializeDockerClient() {
         try {
             log.info(" Initializing Docker API client...");
@@ -409,32 +429,133 @@ public class DockerApiService {
         }
     }
 
-    public com.docker.setudockpk.model.ContainerStatsDto getContainerStatsDto(String containerId) {
-        if (!isDockerReady()) {
-            log.warn(" Docker not ready, cannot get container stats");
-            return new com.docker.setudockpk.model.ContainerStatsDto();
-        }
-        
+    public ContainerStatsDto getContainerStatsDto(String containerId) {
+        // Get real stats from Docker API
+        Statistics stats = null;
         try {
-            log.debug(" Getting stats for container: {}", containerId);
-            
-            // For now, return mock data since Docker stats API is complex to implement
-            // In a real implementation, you would use dockerClient.statsCmd(containerId)
-            // and parse the JSON response to extract CPU, memory, and network stats
-            
-            // Mock realistic data for demo purposes
-            double cpuUsage = Math.random() * 0.5; // 0-50% CPU usage
-            long memoryUsage = (long) (Math.random() * 100 * 1024 * 1024); // 0-100MB memory
-            long networkRx = (long) (Math.random() * 1024 * 1024); // 0-1MB network received
-            long networkTx = (long) (Math.random() * 1024 * 1024); // 0-1MB network transmitted
-            
-            return new com.docker.setudockpk.model.ContainerStatsDto(
-                containerId, cpuUsage, memoryUsage, networkRx, networkTx
-            );
-            
-        } catch (Exception e) {
-            log.error(" Failed to get container stats: {}", e.getMessage());
+            Statistics[] statsHolder = new Statistics[1];
+            CountDownLatch latch = new CountDownLatch(1);
+
+            dockerClient.statsCmd(containerId)
+                    .withNoStream(true)
+                    .exec(new ResultCallback.Adapter<Statistics>() {
+                        @Override
+                        public void onNext(Statistics stats) {
+                            statsHolder[0] = stats;
+                            latch.countDown();
+                        }
+                        @Override
+                        public void onError(Throwable throwable) {
+                            log.error("Stats error: {}", throwable.getMessage());
+                            latch.countDown();
+                        }
+                    });
+
+            latch.await(10, TimeUnit.SECONDS);
+            stats = statsHolder[0];
+        } catch (InterruptedException e) {
+            throw new RuntimeException(e);
+        }
+
+        if (stats == null) {
+            log.warn("No stats returned for container {}", containerId);
             return new com.docker.setudockpk.model.ContainerStatsDto();
         }
+
+// Calculate real CPU usage
+        double cpuUsage = 0.0;
+        CpuStatsConfig cpuStats = stats.getCpuStats();
+        CpuStatsConfig preCpuStats = stats.getPreCpuStats();
+        if (cpuStats != null && preCpuStats != null
+                && cpuStats.getCpuUsage() != null
+                && preCpuStats.getCpuUsage() != null) {
+            long cpuDelta = cpuStats.getCpuUsage().getTotalUsage()
+                    - preCpuStats.getCpuUsage().getTotalUsage();
+            long systemDelta = cpuStats.getSystemCpuUsage() != null
+                    && preCpuStats.getSystemCpuUsage() != null
+                    ? cpuStats.getSystemCpuUsage() - preCpuStats.getSystemCpuUsage() : 0;
+            long numCpus = cpuStats.getOnlineCpus() != null
+                    ? cpuStats.getOnlineCpus() : 1;
+            if (systemDelta > 0) {
+                cpuUsage = ((double) cpuDelta / systemDelta) * numCpus;
+            }
+        }
+
+// Get real memory usage
+        long memoryUsage = 0;
+        MemoryStatsConfig memStats = stats.getMemoryStats();
+        if (memStats != null && memStats.getUsage() != null) {
+            long cache = memStats.getStats() != null && memStats.getStats().getCache() != null
+                    ? memStats.getStats().getCache() : 0;
+            memoryUsage = memStats.getUsage() - cache;
+        }
+
+// Get real network usage
+        long networkRx = 0;
+        long networkTx = 0;
+        Map<String, StatisticNetworksConfig> networks = stats.getNetworks();
+        if (networks != null) {
+            for (StatisticNetworksConfig net : networks.values()) {
+                networkRx += net.getRxBytes() != null ? net.getRxBytes() : 0;
+                networkTx += net.getTxBytes() != null ? net.getTxBytes() : 0;
+            }
+        }
+
+        return new com.docker.setudockpk.model.ContainerStatsDto(
+                containerId, cpuUsage, memoryUsage, networkRx, networkTx
+        );
+    }
+    public Map<String, Object> pruneImages(boolean forceAll) {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            var cmd = dockerClient.pruneCmd(PruneType.IMAGES);
+            if(forceAll)
+            {
+                cmd.withDangling(false);
+            }
+            var response= cmd.exec();
+            result.put("success", true);
+            result.put("spaceSaved", formatBytes(response.getSpaceReclaimed() != null ? response.getSpaceReclaimed() : 0));
+            result.put("imagesDeleted", response.getRawValues() != null ? response.getRawValues().get(IMAGES_DELETED) : 0);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("error", e.getMessage());
+        }
+        return result;
+    }
+    
+    public Map<String, Object> pruneContainers() {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            var response = dockerClient.pruneCmd(PruneType.CONTAINERS).exec();
+            result.put("success", true);
+            result.put("spaceSaved", formatBytes(response.getSpaceReclaimed() != null ? response.getSpaceReclaimed() : 0));
+            result.put("containersDeleted", response.getRawValues() != null ? response.getRawValues().get(CONTAINERS_DELETED) : 0);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("error", e.getMessage());
+        }
+        return result;
+    }
+    
+    public Map<String, Object> pruneVolumes() {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            var response = dockerClient.pruneCmd(PruneType.VOLUMES).exec();
+            result.put("success", true);
+            result.put("spaceSaved", formatBytes(response.getSpaceReclaimed() != null ? response.getSpaceReclaimed() : 0));
+            result.put("volumesDeleted",  response.getRawValues() != null ? response.getRawValues().get(VOLUMES_DELETED) : 0);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("error", e.getMessage());
+        }
+        return result;
+    }
+    
+    private String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
+        if (bytes < 1024 * 1024 * 1024) return String.format("%.1f MB", bytes / (1024.0 * 1024));
+        return String.format("%.1f GB", bytes / (1024.0 * 1024 * 1024));
     }
 }

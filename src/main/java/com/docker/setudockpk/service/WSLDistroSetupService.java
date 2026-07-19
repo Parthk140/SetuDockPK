@@ -10,6 +10,11 @@ import java.nio.file.*;
 import java.nio.file.StandardCopyOption;
 import java.util.concurrent.TimeUnit;
 import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.core.type.TypeReference;
 
 import com.docker.setudockpk.util.DownloadUtil;
 
@@ -1708,7 +1713,16 @@ public class WSLDistroSetupService {
 
             Files.writeString(marker, WINDOWS_DOCKER_CLI_VERSION, StandardCharsets.UTF_8);
             log.info(" Installed Docker CLI for Windows at {}", wrapper);
-
+            // Fix Docker config to remove Docker Desktop credential helper
+            Path dockerConfig = Paths.get(System.getProperty("user.home"), ".docker", "config.json");
+            Files.createDirectories(dockerConfig.getParent());
+            ObjectMapper mapper = new ObjectMapper();
+            Map<String, Object> config = Files.exists(dockerConfig)
+                ? mapper.readValue(dockerConfig.toFile(), new TypeReference<Map<String, Object>>() {})
+                : new HashMap<>();
+            config.remove("credsStore");
+            mapper.writerWithDefaultPrettyPrinter().writeValue(dockerConfig.toFile(), config);
+            log.info("✅ Fixed Docker config credential store");
             configureWindowsDockerConnectivity();
             ensurePathContains(cliDir);
             return true;
@@ -1738,6 +1752,7 @@ public class WSLDistroSetupService {
                 && Files.isRegularFile(composePlugin)
                 && Files.isRegularFile(composeBinary)) {
                 log.info("Docker Compose for Windows already installed (version {})", WINDOWS_DOCKER_COMPOSE_VERSION);
+                copyFileAndMakeItUsableForWindows(composePlugin);
                 return true;
             }
 
@@ -1759,17 +1774,31 @@ public class WSLDistroSetupService {
                 );
                 Path composeCmd = cliDir.resolve("docker-compose.cmd");
                 Files.writeString(composeCmd, composeWrapper, StandardCharsets.UTF_8);
-                log.info(" Installed Docker Compose plugin at {}", composePlugin);
+                log.info("✅ Installed Docker Compose plugin at {}", composePlugin);
             } finally {
                 Files.deleteIfExists(tempDownload);
             }
+            
+            copyFileAndMakeItUsableForWindows(composePlugin);
+          
             return true;
         } catch (Exception e) {
             log.error("Failed to install Docker Compose for Windows", e);
             return false;
         }
     }
-
+    private void copyFileAndMakeItUsableForWindows(Path composePlugin){
+        try {
+            Path dockerCliPlugins = Paths.get(System.getProperty("user.home"), ".docker", "cli-plugins");
+            log.info("Creating Docker CLI plugins directory at {}", dockerCliPlugins);
+            Files.createDirectories(dockerCliPlugins);
+            Path composeTarget = dockerCliPlugins.resolve("docker-compose.exe");
+            Files.copy(composePlugin, composeTarget, StandardCopyOption.REPLACE_EXISTING);
+            log.info("✅ Copied docker-compose.exe to {}", composeTarget);
+        } catch (Exception e) {
+            log.error("❌ Failed to copy docker-compose.exe to .docker/cli-plugins: {}", e.getMessage(), e);
+        }
+    }
     private void configureWindowsDockerConnectivity() {
         try {
             String wslIp = resolveWslIpv4();
@@ -1879,27 +1908,61 @@ public class WSLDistroSetupService {
     private void ensurePathContains(Path directory) {
         try {
             String normalized = directory.toAbsolutePath().toString();
-            Process query = new ProcessBuilder("reg", "query", "HKCU\\Environment", "/v", "Path").start();
+    
+            // Read current PATH from registry
+            Process query = new ProcessBuilder("reg", "query",
+                "HKCU\\Environment", "/v", "Path").start();
             query.waitFor(5, TimeUnit.SECONDS);
             String output = readStream(query.getInputStream());
-            boolean already = output != null && output.toLowerCase(Locale.ROOT).contains(normalized.toLowerCase(Locale.ROOT));
-            if (already) {
+    
+            // Check if already present
+            if (output != null && output.toLowerCase(Locale.ROOT)
+                    .contains(normalized.toLowerCase(Locale.ROOT))) {
                 log.info("PATH already contains {}", normalized);
                 return;
             }
-
-            String currentPath = System.getenv("Path");
-            String newPath = (currentPath == null || currentPath.isBlank())
+    
+            // Parse actual PATH value from registry output
+            // instead of System.getenv which reflects JVM startup state
+            String currentPath = "";
+            if (output != null) {
+                for (String line : output.split("\\r?\\n")) {
+                    if (line.trim().toLowerCase().startsWith("path")) {
+                        String[] parts = line.trim().split("\\s{2,}", 3);
+                        if (parts.length == 3) {
+                            currentPath = parts[2].trim();
+                        }
+                    }
+                }
+            }
+    
+            // Prepend so our docker wins over any existing installation
+            String newPath = currentPath.isBlank()
                 ? normalized
-                : currentPath + ";" + normalized;
-
-            log.info("Appending {} to user PATH", normalized);
+                : normalized + ";" + currentPath;
+    
+            // setx has 1024 char limit - use reg add for long paths
+            if (newPath.length() > 1020) {
+                log.warn("PATH too long for setx ({} chars) - using reg add", newPath.length());
+                ProcessBuilder regPb = new ProcessBuilder("reg", "add",
+                    "HKCU\\Environment", "/v", "Path",
+                    "/t", "REG_EXPAND_SZ", "/d", newPath, "/f");
+                Process regProcess = regPb.start();
+                regProcess.waitFor(10, TimeUnit.SECONDS);
+                if (regProcess.exitValue() != 0) {
+                    log.warn("reg add Path failed with exit {}", regProcess.exitValue());
+                }
+                return;
+            }
+    
+            log.info("Prepending {} to user PATH", normalized);
             ProcessBuilder pb = new ProcessBuilder("cmd", "/c", "setx", "Path", newPath);
             Process process = pb.start();
             process.waitFor(10, TimeUnit.SECONDS);
             if (process.exitValue() != 0) {
                 log.warn("setx Path failed with exit {}", process.exitValue());
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(process.getErrorStream()))) {
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(process.getErrorStream()))) {
                     br.lines().forEach(line -> log.warn("setx stderr: {}", line));
                 }
             }
@@ -2149,44 +2212,21 @@ public class WSLDistroSetupService {
             String userProfile = System.getenv("USERPROFILE");
             if (userProfile == null) {
                 log.warn("USERPROFILE environment variable not found");
-                return;
+               
             }
             
             // Create bin directory in user profile
             Path binDir = Paths.get(userProfile, "bin");
-            if (!Files.exists(binDir)) {
-                Files.createDirectories(binDir);
-                log.info("📁 Created directory: {}", binDir);
-            }
-            
+            Files.deleteIfExists(binDir.resolve("docker.cmd"));
+            Files.deleteIfExists(binDir.resolve("docker-compose.cmd"));
+          
             // Create docker.cmd wrapper for Windows
-            Path dockerCmdPath = binDir.resolve("docker.cmd");
-            String dockerCmdContent = "@echo off\r\nwsl -d SetuDockPK -- docker %*";
             
-            // Create docker-compose.cmd wrapper for Windows
-            Path dockerComposeCmdPath = binDir.resolve("docker-compose.cmd");
-            String dockerComposeCmdContent = "@echo off\r\nwsl -d SetuDockPK -- docker compose %*";
-            
-            try {
-                Files.write(dockerCmdPath, dockerCmdContent.getBytes(StandardCharsets.UTF_8));
-                Files.write(dockerComposeCmdPath, dockerComposeCmdContent.getBytes(StandardCharsets.UTF_8));
-                log.info("✅ Created docker.cmd and docker-compose.cmd in {}", binDir);
-                
-                // Try to add to PATH automatically
-                if (addToUserPath(binDir.toString())) {
-                    log.info("✅ Added {} to user PATH", binDir);
-                    log.info("🎉 Docker commands are now available! Restart your command prompt and run: docker version");
-                } else {
-                    log.warn("⚠️ Could not automatically add to PATH");
-                    log.info("📋 To use docker commands from Windows, add this to your PATH:");
-                    log.info("   {}", binDir);
-                    log.info("   Or run: setx PATH \"%PATH%;{}\"", binDir);
-                }
             } catch (IOException e) {
                 log.warn("Failed to create docker command wrappers: {}", e.getMessage());
             }
             
-        } catch (Exception e) {
+         catch (Exception e) {
             log.warn("Error setting up Windows Docker environment: {}", e.getMessage());
         }
     }
