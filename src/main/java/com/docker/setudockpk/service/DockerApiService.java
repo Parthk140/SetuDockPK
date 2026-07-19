@@ -514,9 +514,10 @@ public class DockerApiService {
                 cmd.withDangling(false);
             }
             var response= cmd.exec();
+            Object deleted = response.getRawValues() != null ? response.getRawValues().get(IMAGES_DELETED) : null;
             result.put("success", true);
             result.put("spaceSaved", formatBytes(response.getSpaceReclaimed() != null ? response.getSpaceReclaimed() : 0));
-            result.put("imagesDeleted", response.getRawValues() != null ? response.getRawValues().get(IMAGES_DELETED) : 0);
+            result.put("imagesDeleted", deleted instanceof List ? ((List<?>) deleted).size() : 0);
         } catch (Exception e) {
             result.put("success", false);
             result.put("error", e.getMessage());
@@ -551,7 +552,39 @@ public class DockerApiService {
         }
         return result;
     }
-    
+    public Map<String, Object> pruneNetworks() {
+        Map<String, Object> result = new HashMap<>();
+        try {
+            var response = dockerClient.pruneCmd(PruneType.NETWORKS).exec();
+            result.put("success", true);
+            Object deleted = response.getRawValues() != null
+                    ? response.getRawValues().get("NetworksDeleted") : null;
+            result.put("networksDeleted", deleted instanceof List
+                    ? ((List<?>) deleted).size() : 0);
+        } catch (Exception e) {
+            result.put("success", false);
+            result.put("error", e.getMessage());
+        }
+        return result;
+    }
+
+    public void stopAllContainers() {
+        try {
+            dockerClient.listContainersCmd()
+                    .withStatusFilter(List.of("running"))
+                    .exec()
+                    .forEach(container -> {
+                        try {
+                            dockerClient.stopContainerCmd(container.getId()).exec();
+                            log.info("Stopped container: {}", container.getId());
+                        } catch (Exception e) {
+                            log.warn("Could not stop container {}: {}", container.getId(), e.getMessage());
+                        }
+                    });
+        } catch (Exception e) {
+            log.error("Failed to stop all containers: {}", e.getMessage());
+        }
+    }
     private String formatBytes(long bytes) {
         if (bytes < 1024) return bytes + " B";
         if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);

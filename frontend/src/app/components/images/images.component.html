@@ -29,32 +29,14 @@
     </div>
   <!-- Prune Menu -->
   <mat-menu #pruneMenu="matMenu">
-    <button mat-menu-item (click)="pruneUnusedImages()">
-      <mat-icon>image_not_supported</mat-icon>
-      <span>Remove Unused Images</span>
-    </button>
-    <button mat-menu-item (click)="pruneAllImages()">
-      <mat-icon>delete_sweep</mat-icon>
-      <span>Remove All Unused Images (Force)</span>
-    </button>
-    <mat-divider></mat-divider>
-    <button mat-menu-item (click)="pruneContainers()">
-      <mat-icon>storage</mat-icon>
-      <span>Remove Stopped Containers</span>
-    </button>
-    <button mat-menu-item (click)="pruneVolumes()">
-      <mat-icon>folder_special</mat-icon>
-      <span>Remove Unused Volumes</span>
-    </button>
-    <button mat-menu-item (click)="pruneNetworks()">
-      <mat-icon>hub</mat-icon>
-      <span>Remove Unused Networks</span>
-    </button>
-    <mat-divider></mat-divider>
-    <button mat-menu-item (click)="pruneSystem()">
-      <mat-icon>cleaning_services</mat-icon>
-      <span>Complete System Cleanup</span>
-    </button>
+          <button mat-menu-item (click)="diskCleanup()">
+              <mat-icon>cleaning_services</mat-icon>
+              <span>Disk Cleanup</span>
+          </button>
+          <button mat-menu-item (click)="entireCleanup()">
+              <mat-icon>delete_forever</mat-icon>
+              <span>Entire Cleanup</span>
+          </button>
   </mat-menu>
 
   <!-- System Information -->

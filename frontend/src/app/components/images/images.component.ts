@@ -180,105 +180,39 @@ export class ImagesComponent implements OnInit {
       });
   }
 
-  // Prune Methods
-  pruneUnusedImages(): void {
-    if (confirm('Remove unused images? This will remove dangling images that are not referenced by any container.')) {
-      this.http.post('/api/system/prune', { imagesAll: true })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('Images', response);
-            this.loadImages();
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune images: ' + error.message, 'Close', { duration: 5000 });
-          }
+    diskCleanup(): void {
+        if (!confirm('Remove all unused stopped containers, dangling images, unused networks and volumes?')) return;
+
+        this.http.post('/api/system/prune', {
+            diskCleanup: true
+        }).subscribe({
+            next: (response: any) => {
+                this.showPruneResult('Disk Cleanup', response);
+                this.loadImages();
+                this.loadSystemInfo();
+            },
+            error: (error) => {
+                this.snackBar.open('Cleanup failed: ' + error.message, 'Close', { duration: 5000 });
+            }
         });
     }
-  }
 
-  pruneAllImages(): void {
-    if (confirm(' WARNING: This will remove ALL unused images, not just dangling ones. This action cannot be undone. Continue?')) {
-      this.http.post('/api/system/prune', { images: true, force: true })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('All Images', response);
-            this.loadImages();
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune all images: ' + error.message, 'Close', { duration: 5000 });
-          }
+    entireCleanup(): void {
+        if (!confirm('⚠️ WARNING: This will remove ALL containers (running and stopped), ALL images, ALL volumes and networks. This cannot be undone. Continue?')) return;
+
+        this.http.post('/api/system/prune', {
+            entireCleanup: true
+        }).subscribe({
+            next: (response: any) => {
+                this.showPruneResult('Entire Cleanup', response);
+                this.loadImages();
+                this.loadSystemInfo();
+            },
+            error: (error) => {
+                this.snackBar.open('Cleanup failed: ' + error.message, 'Close', { duration: 5000 });
+            }
         });
     }
-  }
-
-  pruneContainers(): void {
-    if (confirm('Remove all stopped containers? This will free up disk space.')) {
-      this.http.post('/api/system/prune', { containers: true })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('Containers', response);
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune containers: ' + error.message, 'Close', { duration: 5000 });
-          }
-        });
-    }
-  }
-
-  pruneVolumes(): void {
-    if (confirm('Remove all unused volumes?  This will delete volume data that is not used by any container.')) {
-      this.http.post('/api/system/prune', { volumes: true })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('Volumes', response);
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune volumes: ' + error.message, 'Close', { duration: 5000 });
-          }
-        });
-    }
-  }
-
-  pruneNetworks(): void {
-    if (confirm('Remove all unused networks? This will remove custom networks not used by any container.')) {
-      this.http.post('/api/system/prune', { networks: true })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('Networks', response);
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune networks: ' + error.message, 'Close', { duration: 5000 });
-          }
-        });
-    }
-  }
-
-  pruneSystem(): void {
-    if (confirm(' Complete system cleanup? This will remove ALL unused containers, networks, images (dangling), and build cache. Continue?')) {
-      this.http.post('/api/system/prune', { 
-        images: true, 
-        containers: true, 
-        volumes: true, 
-        networks: true 
-      })
-        .subscribe({
-          next: (response: any) => {
-            this.showPruneResult('System', response);
-            this.loadImages();
-            this.loadSystemInfo();
-          },
-          error: (error) => {
-            this.snackBar.open('Failed to prune system: ' + error.message, 'Close', { duration: 5000 });
-          }
-        });
-    }
-  }
-
   private showPruneResult(type: string, response: any): void {
     const results = response.results || {};
     let totalItems = 0;
@@ -307,19 +241,27 @@ export class ImagesComponent implements OnInit {
                 this.isCompacting=true;
                 this.http.post('/api/system/compact-now', {}).subscribe({
                     next: () => {
-                        this.isCompacting=false;
-                        this.snackBar.open(
-                            '✅ Disk compacted and Docker restarted successfully',
-                            'Close',
-                            { duration: 5000 }
-                        );
+                        // Start polling for completion
+                        const poll = setInterval(() => {
+                            this.http.get<any>('/api/system/compact-status').subscribe({
+                                next: (status) => {
+                                    if (status.complete) {
+                                        clearInterval(poll);
+                                        this.isCompacting = false;
+                                        this.snackBar.open(
+                                            '✅ Disk compacted. Docker is back online.',
+                                            'Close',
+                                            { duration: 5000 }
+                                        );
+                                        this.loadImages();
+                                    }
+                                }
+                            });
+                        }, 5000); // poll every 5 seconds
                     },
-                    error: (error) => {
-                        this.snackBar.open(
-                            '❌ Compaction failed: ' + error.message,
-                            'Close',
-                            { duration: 5000 }
-                        );
+                    error: () => {
+                        this.isCompacting = false;
+                        this.snackBar.open('❌ Compaction failed', 'Close', { duration: 5000 });
                     }
                 });
             } else {

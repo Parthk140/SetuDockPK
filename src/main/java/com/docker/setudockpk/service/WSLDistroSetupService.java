@@ -338,7 +338,7 @@ public class WSLDistroSetupService {
                 "test -S /run/containerd/containerd.sock || true",
                 "test -d /var/lib/docker"
             );
-            if (!runQuickWslCheck(check, 10)) {
+            if (!runQuickWslCheck(check, 45)) {
                 log.warn("Existing distro failed structural checks");
                 return false;
             }
@@ -353,7 +353,7 @@ public class WSLDistroSetupService {
         try {
             // Ensure filesystem contains key directories before skipping import
             String cmds = "test -d /usr/local/bin && test -d /var/lib/docker && test -x /usr/local/bin/dockerd";
-            if (!runQuickWslCheck(cmds, 10)) {
+            if (!runQuickWslCheck(cmds, 45)) {
                 log.warn("Existing distro missing expected directories/binaries");
                 return false;
             }

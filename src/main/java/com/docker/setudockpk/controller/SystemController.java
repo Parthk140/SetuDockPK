@@ -14,6 +14,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 import com.docker.setudockpk.service.WSLDistroSetupService;
+
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 @RestController
@@ -22,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 public class SystemController {
 
     private static final Logger log = LoggerFactory.getLogger(SystemController.class);
+    private volatile boolean compactionComplete = false;
 
     @Autowired
     private DockerApiService dockerApiService;
@@ -176,118 +179,117 @@ public class SystemController {
             ));
         }
     }
-
     @PostMapping("/prune")
     public ResponseEntity<Map<String, Object>> pruneSystem(@RequestBody Map<String, Boolean> options) {
         try {
             if (!dockerApiService.isDockerReady()) {
                 return ResponseEntity.internalServerError().body(Map.of(
-                    "success", false,
-                    "message", "Docker not ready"
+                        "success", false,
+                        "message", "Docker not ready"
                 ));
             }
 
-            boolean pruneImages = options.getOrDefault("images", false);
-            boolean pruneContainers = options.getOrDefault("containers", false);
-            boolean pruneVolumes = options.getOrDefault("volumes", false);
-            boolean pruneNetworks = options.getOrDefault("networks", false);
-            boolean pruneImagesAll = options.getOrDefault("imagesAll", false);
-
-            log.info("🗑️ Starting Docker system prune operation");
+            boolean diskCleanup = options.getOrDefault("diskCleanup", false);
+            boolean entireCleanup = options.getOrDefault("entireCleanup", false);
 
             Map<String, Object> response = new HashMap<>();
             Map<String, Object> pruneResults = new HashMap<>();
 
-            if (pruneContainers) {
-                var result = dockerApiService.pruneContainers();
-                pruneResults.put("containers", result);
-                log.info("✅ Containers pruned: {}", result);
-            }
-            if (pruneImages) {
-                var result = dockerApiService.pruneImages(false);
-                pruneResults.put("images", result);
-                log.info("✅ Images pruned: {}", result);
-            }
-            if(pruneImagesAll)
-            {
-                var result = dockerApiService.pruneImages(true);
-                pruneResults.put("images", result);
-                log.info("✅ Images pruned: {}", result);
-            }
-            if (pruneVolumes) {
-                var result = dockerApiService.pruneVolumes();
-                pruneResults.put("volumes", result);
-                log.info("✅ Volumes pruned: {}", result);
+            if (diskCleanup) {
+                // Remove stopped containers, dangling images, unused networks, unused volumes
+                pruneResults.put("containers", dockerApiService.pruneContainers());
+                pruneResults.put("images", dockerApiService.pruneImages(false)); // dangling only
+                pruneResults.put("volumes", dockerApiService.pruneVolumes());
+                pruneResults.put("networks", dockerApiService.pruneNetworks());
+                log.info("✅ Disk cleanup completed");
             }
 
-            // Run fstrim after prune — safe, no shutdown needed
-            // marks freed blocks so compaction is faster later
+            if (entireCleanup) {
+                // Stop all running containers first, then remove everything
+                dockerApiService.stopAllContainers();
+                pruneResults.put("containers", dockerApiService.pruneContainers());
+                pruneResults.put("images", dockerApiService.pruneImages(true)); // all images
+                pruneResults.put("volumes", dockerApiService.pruneVolumes());
+                pruneResults.put("networks", dockerApiService.pruneNetworks());
+                log.info("✅ Entire cleanup completed");
+            }
+
+            // fstrim after cleanup
             try {
-                new ProcessBuilder("wsl", "-d", "SetuDockPK",
-                    "--exec", "fstrim", "-v", "/")
-                    .start().waitFor(20, TimeUnit.SECONDS);
-                log.info("✅ fstrim completed after prune");
+                new ProcessBuilder("wsl", "-d", "SetuDockPK", "--exec", "fstrim", "-v", "/")
+                        .start().waitFor(20, TimeUnit.SECONDS);
             } catch (Exception e) {
-                log.warn("⚠️ fstrim failed (non-critical): {}", e.getMessage());
+                log.warn("⚠️ fstrim failed: {}", e.getMessage());
             }
 
             response.put("success", true);
             response.put("results", pruneResults);
             response.put("diskCompactionPending", true);
-            response.put("message", "Pruned successfully. Reclaim Windows disk space now?");
+            response.put("message", "Cleanup completed. Reclaim Windows disk space now?");
 
-            log.info("✅ Docker system prune completed");
             return ResponseEntity.ok(response);
-            
+
         } catch (Exception e) {
-            log.error(" Error during Docker system prune", e);
+            log.error("❌ Prune failed: {}", e.getMessage(), e);
             return ResponseEntity.internalServerError().body(Map.of(
-                "success", false,
-                "message", "Failed to prune system: " + e.getMessage()
+                    "success", false,
+                    "message", "Cleanup failed: " + e.getMessage()
             ));
         }
     }
+
     @PostMapping("/compact-now")
     public ResponseEntity<Map<String, Object>> compactNow() {
         try {
             log.info("🗜️ User requested immediate disk compaction");
 
-            // Shutdown WSL2 so VHDX unlocks
-            new ProcessBuilder("wsl", "--shutdown")
-                    .start().waitFor(15, TimeUnit.SECONDS);
-            log.info("✅ WSL2 shutdown for compaction");
+            // Run compaction asynchronously so HTTP request doesn't timeout
+            CompletableFuture.runAsync(() -> {
+                try {
+                    // Shutdown WSL2
+                    new ProcessBuilder("wsl", "--shutdown")
+                            .start().waitFor(15, TimeUnit.SECONDS);
+                    log.info("✅ WSL2 shutdown for compaction");
 
-            // Compact VHDX via diskpart
-            String vhdxPath = Paths.get(System.getProperty("user.home"),
-                    ".setudock", "wsl", "SetuDockPK", "ext4.vhdx").toString();
+                    // Compact VHDX via diskpart elevated
+                    String vhdxPath = Paths.get(System.getProperty("user.home"),
+                            ".setudock", "wsl", "SetuDockPK", "ext4.vhdx").toString();
 
-            String script = "select vdisk file=\"" + vhdxPath + "\"\r\n" +
-                    "attach vdisk readonly\r\ncompact vdisk\r\ndetach vdisk\r\nexit\r\n";
+                    String script = "select vdisk file=\"" + vhdxPath + "\"\r\n" +
+                            "attach vdisk readonly\r\ncompact vdisk\r\ndetach vdisk\r\nexit\r\n";
 
-            Path scriptFile = Files.createTempFile("diskpart-", ".txt");
-            Files.writeString(scriptFile, script);
+                    Path scriptFile = Files.createTempFile("diskpart-", ".txt");
+                    Files.writeString(scriptFile, script);
 
-// Run diskpart elevated via PowerShell
-            new ProcessBuilder(
-                    "powershell", "-Command",
-                    "Start-Process diskpart -ArgumentList '/s " + scriptFile.toString() + "' " +
-                            "-Verb RunAs -Wait")
-                    .start().waitFor(120, TimeUnit.SECONDS);
+                    new ProcessBuilder(
+                            "powershell", "-Command",
+                            "Start-Process diskpart -ArgumentList '/s \"" +
+                                    scriptFile.toString() + "\"' -Verb RunAs -Wait")
+                            .start().waitFor(180, TimeUnit.SECONDS); // 3 min max
 
-            Files.deleteIfExists(scriptFile);
-            log.info("✅ VHDX compaction completed");
+                    Files.deleteIfExists(scriptFile);
+                    log.info("✅ VHDX compaction completed");
 
-            // Restart Docker services
-            // Wait for WSL to fully stop before restarting
-            Thread.sleep(3000);
+                    // Wait before restart
+                    Thread.sleep(3000);
 
-// Restart Docker services
-            wslDistroSetupService.startDockerServices();
-            log.info("✅ Docker restarted after compaction");
+                    // Restart Docker
+                    wslDistroSetupService.startDockerServices();
+                    log.info("✅ Docker restarted after compaction");
 
+                    compactionComplete = true;
+
+                } catch (Exception e) {
+                    log.error("❌ Async compaction failed: {}", e.getMessage(), e);
+                    compactionComplete = true; // still mark done so polling stops
+                }
+            });
+
+            // Return immediately — client polls /compact-status
             return ResponseEntity.ok(Map.of(
                     "success", true,
-                    "message", "Disk compacted and Docker restarted successfully"
+                    "message", "Compaction started. Docker will restart automatically.",
+                    "polling", true
             ));
 
         } catch (Exception e) {
@@ -297,6 +299,17 @@ public class SystemController {
                     "message", "Compaction failed: " + e.getMessage()
             ));
         }
+    }
+
+    @GetMapping("/compact-status")
+    public ResponseEntity<Map<String, Object>> compactStatus() {
+        boolean dockerReady = dockerApiService.isDockerReady();
+        return ResponseEntity.ok(Map.of(
+                "complete", dockerReady,
+                "message", dockerReady
+                        ? "Docker is back online. Compaction complete."
+                        : "Compaction in progress..."
+        ));
     }
     private String formatBytes(long bytes) {
         if (bytes < 1024) return bytes + " B";
