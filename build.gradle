@@ -106,6 +106,9 @@ bootJar {
     archiveVersion.set('1.0.0')
     archiveClassifier.set('')
     archiveFileName.set('setudock-1.0.0.jar')
+    // Legacy Windows-native containerd.exe (52 MB). The engine runs inside WSL with Linux
+    // binaries, and nothing loads this from the classpath.
+    exclude 'moby-binaries/**'
 }
 
 // ---------------------------------------------------------------------------
@@ -113,7 +116,8 @@ bootJar {
 // (bundles its own Java runtime, so users don't need Java installed).
 // `gradlew packageZip` additionally zips it for distribution.
 // ---------------------------------------------------------------------------
-def appVersion = '1.0.0'
+// Override with -PappVersion=1.2.3 (the release workflow passes the tag's version)
+def appVersion = (findProperty('appVersion') ?: '1.0.0').toString()
 
 tasks.register('jpackageInput', Sync) {
     dependsOn 'bootJar'
@@ -151,6 +155,28 @@ tasks.register('packageApp', Exec) {
          '--java-options', '-Dfile.encoding=UTF-8',
          // Second launcher with a console window, for troubleshooting startup
          '--add-launcher', "SetuDock-console=${file('packaging/console-launcher.properties').absolutePath}"
+}
+
+// `gradlew packageInstaller` -> build/dist/SetuDock-Setup-<version>.exe (needs Inno Setup 6.3+:
+// ISCC on PATH, the INNO_SETUP_ISCC env var, or a default install location).
+tasks.register('packageInstaller', Exec) {
+    group = 'distribution'
+    description = 'Builds the SetuDock Windows installer (Setup.exe) with Inno Setup.'
+    dependsOn 'packageApp'
+
+    def candidates = [
+        System.getenv('INNO_SETUP_ISCC'),
+        "${System.getenv('ProgramFiles(x86)')}\\Inno Setup 6\\ISCC.exe",
+        "${System.getenv('ProgramFiles')}\\Inno Setup 6\\ISCC.exe",
+        "${System.getenv('LOCALAPPDATA')}\\Programs\\Inno Setup 6\\ISCC.exe"
+    ].findAll { it != null && !it.startsWith('null') }
+    def iscc = candidates.find { new File(it).isFile() } ?: 'ISCC'
+
+    executable iscc
+    args "/DAppVersion=${appVersion}",
+         "/DSourceDir=${layout.buildDirectory.dir('jpackage/SetuDock').get().asFile.absolutePath}",
+         "/DOutputDir=${layout.buildDirectory.dir('dist').get().asFile.absolutePath}",
+         file('packaging/setudock.iss').absolutePath
 }
 
 tasks.register('packageZip', Zip) {

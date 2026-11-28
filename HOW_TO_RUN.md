@@ -5,8 +5,16 @@ a desktop app to manage it. Windows 10/11 with WSL2 is required.
 
 ## For users
 
-1. Unzip `SetuDock-<version>-windows-x64.zip` anywhere (or install it).
-2. Run **`SetuDock.exe`**. No Java install is needed; a Java runtime is bundled.
+1. Download **`SetuDock-Setup-<version>.exe`** from the
+   [Releases page](https://github.com/Parthk140/SetuDockPK/releases).
+2. Run it and click through. No admin rights or Java are needed (a Java runtime is bundled).
+   Options: desktop shortcut, and "Start SetuDock when I sign in to Windows".
+3. SetuDock starts at the end of setup, and from then on from the Start menu or desktop.
+
+Uninstall from **Settings > Apps > SetuDock**. You'll be asked whether to also delete Docker
+data (images, containers, volumes). The default is to keep it.
+
+What happens when SetuDock runs:
 
 What happens:
 
@@ -30,7 +38,33 @@ plain `docker ps`.
 
 ## For developers
 
-### Build the desktop app
+### Release a new version (builds the installer for you)
+
+Push a version tag. The **Build installer** GitHub workflow builds
+`SetuDock-Setup-<version>.exe` on Windows and attaches it to a GitHub Release:
+
+```powershell
+git tag v1.0.1
+```
+
+```powershell
+git push origin v1.0.1
+```
+
+You can also run the workflow by hand (Actions > Build installer > Run workflow) to get the
+installer as a downloadable artifact without making a release.
+
+### Build the installer locally
+
+Needs Inno Setup 6.3+ (`winget install JRSoftware.InnoSetup`).
+
+```powershell
+.\gradlew.bat packageInstaller
+```
+
+Output: `build\dist\SetuDock-Setup-1.0.0.exe`. Use `-PappVersion=1.2.3` to set the version.
+
+### Build the desktop app only
 
 ```powershell
 .\gradlew.bat packageApp
