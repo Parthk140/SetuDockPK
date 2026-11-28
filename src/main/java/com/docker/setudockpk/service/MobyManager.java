@@ -82,7 +82,7 @@ public class MobyManager {
                 "cd /root/dist && " +
                 "nohup ./dockerd " +
                 "--host=unix:///var/run/docker.sock " +
-                "--host=tcp://0.0.0.0:2375 " +
+                "--host=tcp://127.0.0.1:2375 " +
                 "--storage-driver=vfs " +
                 "--userland-proxy=false " +
                 "> /var/log/dockerd.log 2>&1 &"
@@ -649,7 +649,7 @@ public class MobyManager {
             log.info(" Containerd started successfully");
             
             // Start Moby Docker daemon in WSL2 with storage driver
-            String dockerdCmd = "nohup /root/dist/dockerd --host=tcp://0.0.0.0:2375 --host=unix:///var/run/docker.sock --iptables=false --bridge=none --tls=false --containerd=/run/containerd/containerd.sock --storage-driver=overlay2 >/var/log/dockerd.log 2>&1 &";
+            String dockerdCmd = "nohup /root/dist/dockerd --host=tcp://127.0.0.1:2375 --host=unix:///var/run/docker.sock --iptables=false --bridge=none --tls=false --containerd=/run/containerd/containerd.sock --storage-driver=overlay2 >/var/log/dockerd.log 2>&1 &";
             log.info(" Starting Moby Docker daemon...");
             log.info(" Dockerd command: " + dockerdCmd);
             
@@ -755,7 +755,7 @@ public class MobyManager {
                     killDockerd.start();
                     Thread.sleep(2000);
                     
-                    String fallbackDockerdCmd = "nohup /root/dist/dockerd --host=tcp://0.0.0.0:2375 --host=unix:///var/run/docker.sock --iptables=false --bridge=none --tls=false --containerd=/run/containerd/containerd.sock --storage-driver=vfs >/var/log/dockerd-fallback.log 2>&1 &";
+                    String fallbackDockerdCmd = "nohup /root/dist/dockerd --host=tcp://127.0.0.1:2375 --host=unix:///var/run/docker.sock --iptables=false --bridge=none --tls=false --containerd=/run/containerd/containerd.sock --storage-driver=vfs >/var/log/dockerd-fallback.log 2>&1 &";
                     log.info(" Fallback dockerd command: " + fallbackDockerdCmd);
                     
                     ProcessBuilder fallbackProcess = new ProcessBuilder(
@@ -818,7 +818,7 @@ public class MobyManager {
                     killDockerd2.start();
                     Thread.sleep(2000);
                     
-                    String minimalDockerdCmd = "nohup /root/dist/dockerd --host=tcp://0.0.0.0:2375 --host=unix:///var/run/docker.sock --containerd=/run/containerd/containerd.sock >/var/log/dockerd-minimal.log 2>&1 &";
+                    String minimalDockerdCmd = "nohup /root/dist/dockerd --host=tcp://127.0.0.1:2375 --host=unix:///var/run/docker.sock --containerd=/run/containerd/containerd.sock >/var/log/dockerd-minimal.log 2>&1 &";
                     log.info(" Minimal dockerd command: " + minimalDockerdCmd);
                     
                     ProcessBuilder minimalProcess = new ProcessBuilder(

@@ -26,7 +26,8 @@ public class WSLDistroSetupService {
     private final BinaryResourceManager binaryResourceManager;
     
     private static final String DISTRO_NAME = "SetuDockPK";
-    private static final String TEMP_DIR = "temp_wsl_setup";
+    private static final String TEMP_DIR =
+        com.docker.setudockpk.desktop.AppPaths.home().resolve("temp_wsl_setup").toString();
     private static final String PREBUILT_ROOTFS_RESOURCE = "binaries/rootfs/setudockpk-rootfs.tar.gz";
     private static final String WINDOWS_DOCKER_CLI_VERSION = "24.0.7";
     private static final String WINDOWS_DOCKER_CLI_URL = "https://download.docker.com/win/static/stable/x86_64/docker-24.0.7.zip";
@@ -204,13 +205,13 @@ public class WSLDistroSetupService {
             log.info("🔍 Verifying Docker services...");
             
             // Check if dockerd is running
-            if (!runWslShUser("pgrep -f dockerd", 10, "verify-dockerd")) {
+            if (!runWslShUser("pidof dockerd", 10, "verify-dockerd")) {
                 log.error("❌ Docker daemon (dockerd) is not running");
                 return false;
             }
             
             // Check if containerd is running
-            if (!runWslShUser("pgrep -f containerd", 10, "verify-containerd")) {
+            if (!runWslShUser("pidof containerd", 10, "verify-containerd")) {
                 log.error("❌ Container daemon (containerd) is not running");
                 return false;
             }
@@ -642,12 +643,12 @@ public class WSLDistroSetupService {
     /** run inside WSL as default user (root by default after import) */
     private boolean runWslShUser(String cmd, long timeoutSeconds, String phase) {
         String[][] shells = new String[][]{
-            {"/usr/bin/sh", "-lc"},
-            {"/bin/sh", "-lc"},
-            {"/bin/bash", "-lc"},
-            {"/usr/bin/bash", "-lc"},
-            {"/bin/busybox", "sh", "-lc"},
-            {"/usr/local/bin/busybox", "sh", "-lc"}
+            {"/usr/bin/sh", "-c"},
+            {"/bin/sh", "-c"},
+            {"/bin/bash", "-c"},
+            {"/usr/bin/bash", "-c"},
+            {"/bin/busybox", "sh", "-c"},
+            {"/usr/local/bin/busybox", "sh", "-c"}
         };
         for (String[] sh : shells) {
             try {
@@ -659,10 +660,17 @@ public class WSLDistroSetupService {
                 ProcessBuilder pb = new ProcessBuilder(args);
                 pb.redirectErrorStream(false);
                 Process p = pb.start();
+                // Drain output while the command runs: reading only after waitFor() deadlocks
+                // once a command fills the pipe (e.g. `tail -n 200`).
+                java.util.concurrent.Future<String> outF = drainAsync(p.getInputStream());
+                java.util.concurrent.Future<String> errF = drainAsync(p.getErrorStream());
                 boolean finished = p.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+                if (!finished) {
+                    p.destroyForcibly(); // otherwise the hung wsl.exe and its reader leak
+                }
                 int exitCode = finished ? p.exitValue() : -1;
-                String stdout = readStream(p.getInputStream());
-                String stderr = readStream(p.getErrorStream());
+                String stdout = drained(outF);
+                String stderr = drained(errF);
                 if (exitCode == 0 && finished) {
                     if (!stdout.isEmpty()) log.debug("WSL {} ok [{}]: {}\nstdout:\n{}", phase, sh[0], cmd, stdout);
                     return true;
@@ -676,6 +684,26 @@ public class WSLDistroSetupService {
         }
         log.error("WSL {} FAILED for all shells: {}", phase, cmd);
         return false;
+    }
+
+    private static final java.util.concurrent.ExecutorService STREAM_DRAINER =
+        java.util.concurrent.Executors.newCachedThreadPool(r -> {
+            Thread t = new Thread(r, "wsl-output-drainer");
+            t.setDaemon(true);
+            return t;
+        });
+
+    private java.util.concurrent.Future<String> drainAsync(InputStream is) {
+        return STREAM_DRAINER.submit(() -> readStream(is));
+    }
+
+    private static String drained(java.util.concurrent.Future<String> f) {
+        try {
+            return f.get(5, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            f.cancel(true);
+            return "";
+        }
     }
 
     private String readStream(InputStream is) {
@@ -731,7 +759,7 @@ public class WSLDistroSetupService {
      */
     private boolean streamArchiveIntoWsl(Path localArchive, String tarCmd, String phase) {
         try {
-            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/bin/sh", "-lc", tarCmd);
+            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/bin/sh", "-c", tarCmd);
             Process proc = pb.start();
             try (OutputStream os = new BufferedOutputStream(proc.getOutputStream());
                  InputStream is = Files.newInputStream(localArchive)) {
@@ -767,7 +795,7 @@ public class WSLDistroSetupService {
                 entryPath = wslDestPath;
             }
             // Extract at root so tar creates intermediate directories automatically
-            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/bin/sh", "-lc",
+            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/bin/sh", "-c",
                 "tar -x -C '/'");
             Process wslTar = pb.start();
             try (OutputStream toWsl = wslTar.getOutputStream()) {
@@ -894,8 +922,26 @@ public class WSLDistroSetupService {
     /**
      * Start Docker services
      */
-    private boolean startDockerServices(ProgressCallback callback) {
+    // synchronized: app startup, the UI setup flow and the system controller can all call this
+    // at once; parallel runs used to launch several containerd processes that deadlocked on
+    // the same metadata DB, so dockerd never came up.
+    private synchronized boolean startDockerServices(ProgressCallback callback) {
         try {
+            // Let the fast start from main() finish first instead of racing it
+            if (EngineBootstrap.awaitLaunched(120)) {
+                callback.onProgress(SetupStatus.STARTING_SERVICES, 90, "Waiting for Docker daemon...");
+            }
+            if (isContainerdRunning() && isDockerdRunning()) {
+                // Running (or still initialising): wait until the API actually answers
+                if (waitForDockerDaemonReadiness()) {
+                    log.info(" containerd and dockerd already running - not starting again");
+                    callback.onProgress(SetupStatus.STARTING_SERVICES, 95, "Docker daemon ready");
+                    configureWindowsDockerConnectivity();
+                    return true;
+                }
+                log.warn(" Engine processes exist but the API isn't answering - restarting the engine");
+            }
+
             // Ensure runtime dirs and permissive run dir
             runWslShUser("mkdir -p /etc/containerd /var/lib/containerd /run/containerd /var/log && chmod 777 /run/containerd", 20, "containerd:paths");
 
@@ -918,8 +964,13 @@ public class WSLDistroSetupService {
                 return false;
             }
             
-            // Stop any previous instance
-            runWslShUser("[ -f /run/containerd.pid ] && kill $(cat /run/containerd.pid) 2>/dev/null || true", 5, "containerd:kill-prev");
+            // Stop every previous instance (not just the one in the PID file): a half-started
+            // stack is restarted cleanly. dockerd depends on containerd, so it goes too.
+            runWslShUser(
+                "for p in $(pidof dockerd) $(pidof containerd); do kill $p 2>/dev/null; done; " +
+                "i=0; while pidof containerd >/dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done; " +
+                "for p in $(pidof dockerd) $(pidof containerd); do kill -9 $p 2>/dev/null; done; true",
+                20, "containerd:kill-prev");
             // Clear socket and pid
             runWslShUser("rm -f /run/containerd/containerd.sock /run/containerd.pid || true", 5, "containerd:clear-sock");
 
@@ -941,11 +992,8 @@ public class WSLDistroSetupService {
                     return false;
                 }
 
-                Thread.sleep(1000);
-                if (!runWslShUser("pgrep -n -f '/usr/local/bin/containerd' > /run/containerd.pid", 5, "containerd:record-pid")) {
-                    log.warn(" Unable to record containerd PID inside WSL; health checks may misbehave");
-                    runWslShUser("ps -ef | grep containerd | grep -v grep || true", 10, "containerd:ps-snapshot");
-                }
+                // Best effort; liveness checks use pidof, so no fixed sleep before this
+                runWslShUser("p=$(pidof containerd) && echo ${p%% *} > /run/containerd.pid || true", 5, "containerd:record-pid");
 
             } catch (Exception e) {
                 log.error(" Failed to launch containerd", e);
@@ -953,7 +1001,6 @@ public class WSLDistroSetupService {
                 return false;
             }
 
-            Thread.sleep(2000);
             log.info(" Waiting for containerd to start...");
 
             boolean containerdReady = false;
@@ -971,7 +1018,7 @@ public class WSLDistroSetupService {
                 }
                     
                     // Check if containerd process is actually running (more reliable than PID file)
-                    ProcessBuilder processCheck = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "pgrep", "-f", "containerd");
+                    ProcessBuilder processCheck = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "pidof", "containerd");
                     Process processExists = processCheck.start();
                     boolean containerdRunning = processExists.waitFor(5, TimeUnit.SECONDS) && processExists.exitValue() == 0;
                     
@@ -1016,18 +1063,16 @@ public class WSLDistroSetupService {
             }
 
             runWslShUser("touch /var/log/dockerd.log && chmod 644 /var/log/dockerd.log || true", 5, "dockerd:logfile");
-            String startDockerdCmd = "daemonize /usr/bin/env sh -c '/usr/local/bin/dockerd --host unix:///var/run/docker.sock --host tcp://0.0.0.0:2375 --tls=false --pidfile /run/dockerd.pid --containerd /run/containerd/containerd.sock >> /var/log/dockerd.log 2>&1'";
+            String startDockerdCmd = "daemonize /usr/bin/env sh -c '/usr/local/bin/dockerd --host unix:///var/run/docker.sock --host tcp://127.0.0.1:2375 --tls=false --pidfile /run/dockerd.pid --containerd /run/containerd/containerd.sock >> /var/log/dockerd.log 2>&1'";
             if (!runWslShUser(startDockerdCmd, 30, "dockerd:start")) {
                 log.error(" Failed to launch dockerd via daemonize");
                 runWslShUser("tail -n 200 /var/log/dockerd.log || true", 10, "dockerd:log");
                 return false;
             }
 
-            if (refreshDockerdPidFile()) {
-                log.info(" Captured dockerd PID inside WSL");
-            } else {
-                log.warn(" Unable to capture initial dockerd PID; will rely on docker info probe");
-            }
+            // Don't write /run/dockerd.pid here: dockerd creates it itself (--pidfile) right
+            // after "Starting up", and overwriting it during that window stalled dockerd's
+            // first start for minutes.
 
             if (!waitForDockerDaemonReadiness()) {
                 log.error(" Docker daemon failed readiness probe; dumping diagnostics");
@@ -1048,8 +1093,36 @@ public class WSLDistroSetupService {
         }
     }
 
+    /** Fast readiness check from Windows: what Docker clients actually use (WSL localhost relay). */
+    private static boolean dockerApiPingOk() {
+        try {
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                new java.net.URL("http://127.0.0.1:2375/_ping").openConnection();
+            c.setConnectTimeout(1500);
+            c.setReadTimeout(1500);
+            try {
+                return c.getResponseCode() == 200;
+            } finally {
+                c.disconnect();
+            }
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private boolean waitForDockerDaemonReadiness() throws InterruptedException {
-        final int maxAttempts = 20;
+        // Ping the API directly first (~1s granularity, up to 60s). The old `docker info`
+        // probe inside WSL was slow: the CLI scans all plugins (buildx, compose) on every call.
+        for (int i = 0; i < 60; i++) {
+            if (dockerApiPingOk()) {
+                log.info(" Docker API answered /_ping after ~{}s", i);
+                return true;
+            }
+            Thread.sleep(1000);
+        }
+        log.warn(" Docker API did not answer /_ping within 60s; falling back to docker info probe");
+
+        final int maxAttempts = 5;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             if (ensureDockerClientAvailable()) {
                 runWslShUser("DOCKER_HOST=unix:///var/run/docker.sock docker info 2>&1 | tee /tmp/setudock-docker-info.log", 30, "docker:info");
@@ -1105,10 +1178,7 @@ public class WSLDistroSetupService {
                 }
             }
 
-            if (!ensureBusyboxAvailability()) {
-                return false;
-            }
-
+            // (busybox was already verified by ensureDnsAndConnectivity above)
             log.info(" Networking prerequisites satisfied");
             return true;
         } catch (Exception e) {
@@ -1169,26 +1239,14 @@ public class WSLDistroSetupService {
 
         log.info(" Verifying outbound network connectivity...");
         String connectivityCmd = "ping -c1 -W3 8.8.8.8 >/dev/null 2>&1 || ping -c1 -W3 google.com >/dev/null 2>&1 || curl --head --max-time 5 https://google.com >/dev/null 2>&1";
-        final int maxAttempts = 5;
-        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
-            log.info(" Connectivity check attempt {}/{}", attempt, maxAttempts);
-            if (runQuickWslCheck(connectivityCmd, 10)) {
-                log.info(" Outbound network connectivity verified");
-                return true;
-            }
-            log.warn(" Connectivity check attempt {}/{} failed", attempt, maxAttempts);
-            if (attempt < maxAttempts) {
-                try {
-                    TimeUnit.SECONDS.sleep(5);
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
-            }
+        // Informational only: Docker works offline (local images/containers), so no internet
+        // must never block the engine. Previously 5 attempts (~70s) and then a hard failure.
+        if (runQuickWslCheck(connectivityCmd, 8)) {
+            log.info(" Outbound network connectivity verified");
+        } else {
+            log.warn(" No outbound connectivity right now - starting Docker anyway (image pulls will fail until online)");
         }
-
-        log.error(" Unable to establish outbound network connectivity after {} attempts", maxAttempts);
-        return false;
+        return true;
     }
 
     private boolean applyTemporaryResolvConf(String nameserver) {
@@ -1354,7 +1412,7 @@ public class WSLDistroSetupService {
 
     public boolean runQuickWslCheck(String shellTest, long timeoutSeconds) {
         try {
-            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/usr/bin/env", "sh", "-lc", shellTest);
+            ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/usr/bin/env", "sh", "-c", shellTest);
             Process process = pb.start();
             boolean finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS);
             return finished && process.exitValue() == 0;
@@ -1515,7 +1573,7 @@ public class WSLDistroSetupService {
     }
 
     private boolean refreshDockerdPidFile() {
-        if (runWslShUser("pgrep -n -f '/usr/local/bin/dockerd' > /run/dockerd.pid", 5, "dockerd:refresh-pid")) {
+        if (runWslShUser("p=$(pidof dockerd) && echo ${p%% *} > /run/dockerd.pid", 5, "dockerd:refresh-pid")) {
             return runQuickWslCheck("test -s /run/dockerd.pid", 5);
         }
         return false;
@@ -1614,7 +1672,7 @@ public class WSLDistroSetupService {
     }
 
     private String readWslCommand(String cmd) throws IOException {
-        ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/usr/bin/env", "sh", "-lc", cmd);
+        ProcessBuilder pb = new ProcessBuilder("wsl", "-d", DISTRO_NAME, "--exec", "/usr/bin/env", "sh", "-c", cmd);
         Process p = pb.start();
         try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
             p.waitFor(5, TimeUnit.SECONDS);
@@ -1801,17 +1859,13 @@ public class WSLDistroSetupService {
     }
     private void configureWindowsDockerConnectivity() {
         try {
-            String wslIp = resolveWslIpv4();
-            if (wslIp == null || wslIp.isBlank()) {
-                log.warn("Unable to resolve WSL IPv4 address; skipping Windows connectivity tweaks");
-                return;
-            }
-
-            log.info("WSL IPv4 address resolved as {}", wslIp);
             // Ensure environment and portproxy are normalized for secure/local access
             ensureUserEnvironment("DOCKER_HOST", "tcp://127.0.0.1:2375");
+            // dockerd binds tcp://127.0.0.1:2375 inside WSL and WSL2's localhost forwarding
+            // exposes it on Windows 127.0.0.1 only. A netsh portproxy on the same port would
+            // shadow that relay (and point at the WSL NAT IP, where dockerd no longer listens),
+            // so remove any rules left behind by older versions.
             pruneUnsafePortProxyRules();
-            ensurePortProxy(2375, "127.0.0.1", 2375, wslIp);
             log.info(" Windows environment configured for Docker CLI connectivity");
         } catch (Exception e) {
             log.warn("Failed to configure Windows Docker connectivity: {}", e.getMessage());
@@ -1828,34 +1882,10 @@ public class WSLDistroSetupService {
                 "listenport=2375", "listenaddress=0.0.0.0").start().waitFor(5, TimeUnit.SECONDS);
             new ProcessBuilder("netsh", "interface", "portproxy", "delete", "v4tov4",
                 "listenport=2376", "listenaddress=0.0.0.0").start().waitFor(5, TimeUnit.SECONDS);
+            new ProcessBuilder("netsh", "interface", "portproxy", "delete", "v4tov4",
+                "listenport=2375", "listenaddress=127.0.0.1").start().waitFor(5, TimeUnit.SECONDS);
         } catch (Exception e) {
             log.debug("pruneUnsafePortProxyRules: {}", e.getMessage());
-        }
-    }
-
-    private String resolveWslIpv4() {
-        try {
-            ProcessBuilder pb = new ProcessBuilder(
-                "wsl", "-d", DISTRO_NAME, "--exec", "/usr/bin/env", "sh", "-lc",
-                "ip -o -4 addr show scope global | awk '{print $4}' | head -n1"
-            );
-            Process process = pb.start();
-            boolean finished = process.waitFor(5, TimeUnit.SECONDS);
-            if (!finished || process.exitValue() != 0) {
-                log.warn("Failed to resolve WSL IPv4 address (exit={})", process.exitValue());
-                logWslStreams(process, "resolve-ip");
-                return null;
-            }
-            String stdout = readStream(process.getInputStream());
-            if (stdout.isEmpty()) {
-                return null;
-            }
-            String address = stdout.split("\\s+")[0];
-            int slash = address.indexOf('/');
-            return slash > 0 ? address.substring(0, slash) : address;
-        } catch (Exception e) {
-            log.warn("Exception while resolving WSL IPv4: {}", e.getMessage());
-            return null;
         }
     }
 
@@ -1872,36 +1902,6 @@ public class WSLDistroSetupService {
             }
         } catch (Exception e) {
             log.warn("Failed to set environment variable {}: {}", key, e.getMessage());
-        }
-    }
-
-    private void ensurePortProxy(int listenPort, String listenAddress, int connectPort, String connectAddress) {
-        try {
-            log.info("Configuring portproxy {}:{} -> {}:{}", listenAddress, listenPort, connectAddress, connectPort);
-            // Remove any existing mapping for the specific listen address/port
-            new ProcessBuilder("netsh", "interface", "portproxy", "delete", "v4tov4",
-                "listenport=" + listenPort,
-                "listenaddress=" + listenAddress).start().waitFor(5, TimeUnit.SECONDS);
-            // Also remove broad 0.0.0.0 rules that could conflict or expose the port
-            try {
-                new ProcessBuilder("netsh", "interface", "portproxy", "delete", "v4tov4",
-                    "listenport=" + listenPort,
-                    "listenaddress=0.0.0.0").start().waitFor(5, TimeUnit.SECONDS);
-            } catch (Exception ignore) {}
-
-            ProcessBuilder pb = new ProcessBuilder("netsh", "interface", "portproxy", "add", "v4tov4",
-                "listenport=" + listenPort,
-                "listenaddress=" + listenAddress,
-                "connectport=" + connectPort,
-                "connectaddress=" + connectAddress);
-            Process process = pb.start();
-            process.waitFor(10, TimeUnit.SECONDS);
-            if (process.exitValue() != 0) {
-                log.warn("portproxy configuration failed with exit {}", process.exitValue());
-                logWslStreams(process, "portproxy");
-            }
-        } catch (Exception e) {
-            log.warn("Failed to configure portproxy: {}", e.getMessage());
         }
     }
 
@@ -1973,21 +1973,17 @@ public class WSLDistroSetupService {
 
     public boolean isContainerdRunning() {
         String check = String.join(" || ",
-            "test -S /run/containerd/containerd.sock",
             "(test -f /run/containerd.pid && kill -0 $(cat /run/containerd.pid) 2>/dev/null)",
-            "pgrep -f '/usr/local/bin/containerd' >/dev/null 2>&1",
-            "pgrep -x containerd >/dev/null 2>&1"
+            "pidof containerd >/dev/null 2>&1"
         );
         return runQuickWslCheck(check, 5);
     }
 
     public boolean isDockerdRunning() {
         String check = String.join(" || ",
-            "test -S /var/run/docker.sock",
             "ss -tlnp | grep -q ':2375 '",
             "(test -f /run/dockerd.pid && kill -0 $(cat /run/dockerd.pid) 2>/dev/null)",
-            "pgrep -f '/usr/local/bin/dockerd' >/dev/null 2>&1",
-            "pgrep -x dockerd >/dev/null 2>&1"
+            "pidof dockerd >/dev/null 2>&1"
         );
         return runQuickWslCheck(check, 5);
     }
@@ -1997,12 +1993,12 @@ public class WSLDistroSetupService {
             // Attempt graceful shutdown of dockerd and containerd
             String stopScript = String.join("\n",
                 "set -e",
-                "if pgrep -x dockerd >/dev/null 2>&1; then",
+                "if pidof dockerd >/dev/null 2>&1; then",
                 "  echo 'Stopping dockerd...'",
                 "  pkill -TERM -x dockerd || true",
                 "  sleep 1",
                 "fi",
-                "if pgrep -x containerd >/dev/null 2>&1; then",
+                "if pidof containerd >/dev/null 2>&1; then",
                 "  echo 'Stopping containerd...'",
                 "  pkill -TERM -x containerd || true",
                 "  sleep 1",
@@ -2162,12 +2158,12 @@ public class WSLDistroSetupService {
     
     private boolean runWslShUserVerbose(String cmd, long timeoutSeconds, String phase) {
         String[][] shells = new String[][]{
-            {"/usr/bin/sh", "-lc"},
-            {"/bin/sh", "-lc"},
-            {"/bin/bash", "-lc"},
-            {"/usr/bin/bash", "-lc"},
-            {"/bin/busybox", "sh", "-lc"},
-            {"/usr/local/bin/busybox", "sh", "-lc"}
+            {"/usr/bin/sh", "-c"},
+            {"/bin/sh", "-c"},
+            {"/bin/bash", "-c"},
+            {"/usr/bin/bash", "-c"},
+            {"/bin/busybox", "sh", "-c"},
+            {"/usr/local/bin/busybox", "sh", "-c"}
         };
         for (String[] sh : shells) {
             try {
@@ -2179,10 +2175,17 @@ public class WSLDistroSetupService {
                 ProcessBuilder pb = new ProcessBuilder(args);
                 pb.redirectErrorStream(false);
                 Process p = pb.start();
+                // Drain output while the command runs: reading only after waitFor() deadlocks
+                // once a command fills the pipe (e.g. `tail -n 200`).
+                java.util.concurrent.Future<String> outF = drainAsync(p.getInputStream());
+                java.util.concurrent.Future<String> errF = drainAsync(p.getErrorStream());
                 boolean finished = p.waitFor(timeoutSeconds, TimeUnit.SECONDS);
+                if (!finished) {
+                    p.destroyForcibly(); // otherwise the hung wsl.exe and its reader leak
+                }
                 int exitCode = finished ? p.exitValue() : -1;
-                String stdout = readStream(p.getInputStream());
-                String stderr = readStream(p.getErrorStream());
+                String stdout = drained(outF);
+                String stderr = drained(errF);
                 
                 if (exitCode == 0 && finished) {
                     if (!stdout.isEmpty()) {

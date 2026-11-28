@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { apiHeaders } from './api-token';
 import { BehaviorSubject, Observable } from 'rxjs';
 
 export interface SetupStatus {
@@ -63,7 +64,7 @@ export class SetupService {
   public checkSystemSetupRequired(): Promise<boolean> {
     return new Promise((resolve) => {
       // Check backend to see if setup is actually required
-      fetch('/api/docker/system-info')
+      fetch('/api/docker/system-info', { headers: apiHeaders() })
         .then(response => {
           if (!response.ok) {
             throw new Error(`HTTP ${response.status}: ${response.statusText}`);

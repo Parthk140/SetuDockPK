@@ -24,26 +24,25 @@ public class SetupController {
     private final DockerApiService dockerApiService;
     private final BinaryResourceManager binaryResourceManager;
     private final Map<String, SseEmitter> activeEmitters = new ConcurrentHashMap<>();
-    
+    /** Latest progress per session, so late listeners and pollers see the current state. */
+    private final Map<String, Map<String, Object>> lastProgress = new ConcurrentHashMap<>();
+    /** The setup/start job currently running, if any (one at a time). */
+    private volatile String runningSession;
+
     @GetMapping("/status")
     public ResponseEntity<Map<String, Object>> getSetupStatus() {
         log.info(" Setup status requested");
         boolean distroExists = setupService.isDistroExists();
         log.info("📊 Distro exists: {}", distroExists);
-        
-        // Check if setup is currently in progress
-        boolean setupInProgress = !activeEmitters.isEmpty();
-        log.info("📊 Active setup sessions: {}", activeEmitters.size());
+
+        // In progress = a setup job is actually running (not "a progress stream is open",
+        // which stayed true forever when the stream was never completed)
+        boolean setupInProgress = runningSession != null;
+        log.info("📊 Running setup session: {}", runningSession);
         log.info("📊 Setup in progress: {}", setupInProgress);
         
-        boolean ready = false;
-        if (distroExists && !setupInProgress) {
-            ready = setupService.verifyExistingDistro();
-            if (!ready) {
-                log.info("⚙ verifyExistingDistro() failed; checking Docker readiness");
-                ready = dockerApiService.isDockerReady();
-            }
-        }
+        // Ready means Docker actually answers - not just that the distro's files exist
+        boolean ready = distroExists && !setupInProgress && dockerApiService.isDockerReady();
         
         // If setup is in progress, always return setupRequired=true
         boolean setupRequired = setupInProgress || !ready;
@@ -59,33 +58,63 @@ public class SetupController {
     }
     
     @PostMapping("/start")
-    public ResponseEntity<Map<String, String>> startSetup() {
+    public synchronized ResponseEntity<Map<String, String>> startSetup() {
         log.info(" Setup start requested");
+        if (runningSession != null) {
+            // Refresh/retry while a start is already running: join it instead of starting another
+            log.info(" Setup already running - reusing session {}", runningSession);
+            return ResponseEntity.ok(Map.of("sessionId", runningSession));
+        }
         String sessionId = "setup-" + System.currentTimeMillis();
+        runningSession = sessionId;
         log.info(" Created session ID: {}", sessionId);
-        
+        sendProgressUpdate(sessionId, WSLDistroSetupService.SetupStatus.CHECKING_DISTRO, 2, "Starting...");
+
         // Start setup asynchronously
         CompletableFuture.runAsync(() -> {
             log.info(" Starting WSL distro setup asynchronously");
             try {
-                boolean success = setupService.setupWSLDistro(new WSLDistroSetupService.ProgressCallback() {
-                    @Override
-                    public void onProgress(WSLDistroSetupService.SetupStatus status, int percentage, String details) {
-                        log.info("📊 Setup progress: {} - {}% - {}", status, percentage, details);
-                        sendProgressUpdate(sessionId, status, percentage, details);
-                    }
+                boolean success = setupService.setupWSLDistro((status, percentage, details) -> {
+                    log.info("📊 Setup progress: {} - {}% - {}", status, percentage, details);
+                    sendProgressUpdate(sessionId, status, percentage, details);
                 });
-                
                 log.info(" Setup completed with result: {}", success);
+                // Always finish the session. When the distro already existed, setupWSLDistro
+                // returned straight after "Docker daemon ready" (95%) without a COMPLETED
+                // event, so the UI stayed at 95% forever.
+                if (success) {
+                    sendProgressUpdate(sessionId, WSLDistroSetupService.SetupStatus.COMPLETED, 100,
+                        "Docker is running");
+                } else {
+                    sendProgressUpdate(sessionId, WSLDistroSetupService.SetupStatus.ERROR, 0,
+                        "Docker could not be started. Check the logs, then use Retry.");
+                }
             } catch (Exception e) {
                 log.error(" Setup failed with exception", e);
-                sendProgressUpdate(sessionId, WSLDistroSetupService.SetupStatus.ERROR, 0, 
+                sendProgressUpdate(sessionId, WSLDistroSetupService.SetupStatus.ERROR, 0,
                     "Setup failed: " + e.getMessage());
+            } finally {
+                runningSession = null;
             }
         });
-        
+
         log.info("📤 Returning session ID to client");
         return ResponseEntity.ok(Map.of("sessionId", sessionId));
+    }
+
+    /** Latest progress of a session as plain JSON (polling fallback for the progress stream). */
+    @GetMapping("/session/{sessionId}")
+    public ResponseEntity<Map<String, Object>> getSessionProgress(@PathVariable String sessionId) {
+        Map<String, Object> last = lastProgress.get(sessionId);
+        if (last == null) {
+            return ResponseEntity.ok(Map.of("status", "UNKNOWN", "percentage", 0, "details", ""));
+        }
+        return ResponseEntity.ok(last);
+    }
+
+    private static boolean isFinal(Object status) {
+        return WSLDistroSetupService.SetupStatus.COMPLETED.name().equals(status)
+            || WSLDistroSetupService.SetupStatus.ERROR.name().equals(status);
     }
     
     @GetMapping("/progress/{sessionId}")
@@ -112,33 +141,43 @@ public class SetupController {
             activeEmitters.remove(sessionId);
         });
         
-        // Send initial connection confirmation
+        // Send initial connection confirmation, then replay the current state: events sent
+        // before the browser connected used to be dropped ("No SSE emitter found").
         try {
             emitter.send(SseEmitter.event()
                 .name("connected")
                 .data(Map.of("message", "Connected to progress updates", "sessionId", sessionId)));
+            Map<String, Object> last = lastProgress.get(sessionId);
+            if (last != null) {
+                emitter.send(SseEmitter.event().name("progress").data(last));
+                if (isFinal(last.get("status"))) {
+                    emitter.complete();
+                    activeEmitters.remove(sessionId);
+                }
+            }
         } catch (Exception e) {
             log.error("Failed to send initial SSE message", e);
         }
-        
+
         return emitter;
     }
     
-    private void sendProgressUpdate(String sessionId, WSLDistroSetupService.SetupStatus status, 
+    private void sendProgressUpdate(String sessionId, WSLDistroSetupService.SetupStatus status,
                                   int percentage, String details) {
+        Map<String, Object> data = Map.of(
+            "status", status.name(),
+            "message", status.getMessage(),
+            "percentage", percentage,
+            "details", details != null ? details : "",
+            "timestamp", System.currentTimeMillis()
+        );
+        lastProgress.put(sessionId, data);
+
         SseEmitter emitter = activeEmitters.get(sessionId);
         if (emitter != null) {
             try {
                 log.info("📤 Sending progress update: {} - {}% - {}", status, percentage, details);
-                
-                Map<String, Object> data = Map.of(
-                    "status", status.name(),
-                    "message", status.getMessage(),
-                    "percentage", percentage,
-                    "details", details != null ? details : "",
-                    "timestamp", System.currentTimeMillis()
-                );
-                
+
                 emitter.send(SseEmitter.event()
                     .name("progress")
                     .data(data));
@@ -165,7 +204,7 @@ public class SetupController {
                 activeEmitters.remove(sessionId);
             }
         } else {
-            log.warn(" No SSE emitter found for session: {}", sessionId);
+            log.debug("No SSE listener yet for session {} (state kept for replay)", sessionId);
         }
     }
     
