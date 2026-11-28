@@ -13,7 +13,6 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/wsl2")
-@CrossOrigin(origins = "*")
 public class WSL2TroubleshooterController {
 
     @Autowired

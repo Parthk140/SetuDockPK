@@ -85,35 +85,9 @@ public class SetuDockPKCoreService {
             // Setup platform environment
             currentPlatformManager.setupEnvironment();
             
-            // Setup Docker CLI for Windows if on Windows platform
-            if (platform == PlatformDetector.Platform.WINDOWS_WSL2) {
-                log.info(" Setting up Docker CLI for Windows...");
-                try {
-                    // Check if distro exists and Docker is ready
-                    if (wslDistroSetupService.isDistroExists() && wslDistroSetupService.verifyExistingDistro()) {
-                        // Start Docker services if they're not running
-                        if (!wslDistroSetupService.isDockerdRunning()) {
-                            log.info(" Starting Docker services...");
-                            if (wslDistroSetupService.startDockerServices()) {
-                                log.info(" Docker services started successfully");
-                            } else {
-                                log.warn(" Failed to start Docker services");
-                            }
-                        } else {
-                            log.info(" Docker services already running");
-                        }
-                        
-                        // Setup Windows Docker CLI environment
-                        wslDistroSetupService.setupWindowsDockerCli();
-                        log.info(" Docker CLI environment configured for Windows");
-                    } else {
-                        log.info(" Docker not ready yet - CLI setup will be done during initial setup");
-                    }
-                } catch (Exception e) {
-                    log.warn(" Failed to setup Docker CLI environment: {}", e.getMessage());
-                }
-            }
-            
+            // Starting Docker and configuring the Windows CLI happen in startServices(), after the
+            // UI is up. Doing it here (bean init) blocked the web server for 2+ minutes.
+
             log.info(" SetuDockPK Core Service initialized successfully");
             
         } catch (Exception e) {
@@ -186,22 +160,25 @@ public class SetuDockPKCoreService {
         log.info(" Starting SetuDockPK services...");
         
         try {
+            boolean dockerUp = true;
             // For WSL2, check if Docker is already running, if not then start it
             if (currentPlatformManager instanceof WindowsWSL2PlatformManager) {
                 log.info("🐧 Detected WSL2 platform - checking Docker services inside '{}'", wslDistroSetupService.getDistroName());
                 
-                // Check if Docker is already running
-                if (wslDistroSetupService.isDockerdRunning()) {
-                    log.info("✅ Docker daemon is already running - no need to restart");
-                    
-                    // Restore previously running containers
-                    log.info("🔄 Checking for previously running containers...");
-                    wslDistroSetupService.restoreLastRunningContainers();
-                } else {
-                    log.info("🚀 Docker daemon not running - starting services...");
+                // startDockerServices() handles every case: waits for the fast start from main(),
+                // returns once an already-running engine answers, otherwise (re)starts it.
+                {
+                    log.info("🚀 Ensuring Docker engine is running...");
                     boolean started = wslDistroSetupService.startDockerServices();
                     if (!started) {
+                        // dockerd occasionally hangs on its first start after WSL boots;
+                        // a clean restart of the stack normally succeeds.
+                        log.warn(" First Docker start attempt failed - retrying once");
+                        started = wslDistroSetupService.startDockerServices();
+                    }
+                    if (!started) {
                         log.warn(" Docker services did not start successfully; continuing to bring up UI (retry may be needed)");
+                        dockerUp = false;
                     } else {
                         log.info("✅ Docker services started inside WSL");
                         
@@ -210,18 +187,31 @@ public class SetuDockPKCoreService {
                         wslDistroSetupService.restoreLastRunningContainers();
                     }
                 }
+                if (dockerUp) {
+                    try {
+                        wslDistroSetupService.setupWindowsDockerCli();
+                    } catch (Exception e) {
+                        log.warn(" Failed to set up Docker CLI for Windows: {}", e.getMessage());
+                    }
+                }
+            } else {
+                // Non-WSL platforms use the generic process supervisor. On WSL2 the engine is
+                // managed entirely by WSLDistroSetupService (binaries in /usr/local/bin);
+                // running ProcessManager there too looked for binaries in another location and
+                // failed.
+                processManager.startAllProcesses();
             }
-            
-            // Start any additional managed processes (if any)
-            processManager.startAllProcesses();
-            
-            // Mark as running
-            isRunning = true;
-            
+
+            // Only mark running when the engine is actually up, so a later start can retry
+            isRunning = dockerUp;
+            if (!dockerUp) {
+                return false;
+            }
+
             log.info(" SetuDockPK services started successfully");
             log.info("🐳 Docker API: {}", currentPlatformManager.getDockerSocket());
             log.info(" Containerd API: {}", currentPlatformManager.getContainerdSocket());
-            
+
             return true;
             
         } catch (Exception e) {

@@ -125,7 +125,10 @@
       
       <mat-card-content>
         <p>{{ setupError }}</p>
-        <button mat-button color="primary" (click)="setupError = ''">
+        <button mat-raised-button color="primary" (click)="retrySetup()">
+          <mat-icon>refresh</mat-icon> Retry
+        </button>
+        <button mat-button (click)="setupError = ''">
           Dismiss
         </button>
       </mat-card-content>

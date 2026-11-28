@@ -62,6 +62,12 @@ dependencies {
     // OpenAI GPT service
     implementation 'com.theokanning.openai-gpt3-java:service:0.18.2'
 
+    // Native desktop window hosting the UI through Windows' built-in WebView2 (Edge) engine.
+    // transitive=false: the SWT pom references a platform fragment via an unresolved property.
+    implementation('org.eclipse.platform:org.eclipse.swt.win32.win32.x86_64:3.124.200') {
+        transitive = false
+    }
+
     // Java decompiler (CFR) for on-demand decompile viewer
     implementation 'org.benf:cfr:0.152'
     // Test dependencies
@@ -84,7 +90,8 @@ tasks.register('buildFrontend', Exec) {
         commandLine 'sh', '-c', 'npm install && npm run build'
     }
 }
-tasks.register('copyFrontend',Copy) {
+// Sync (not Copy) so old hashed bundles don't pile up inside the jar
+tasks.register('copyFrontend', Sync) {
     dependsOn 'buildFrontend'
     from 'frontend/dist/setudock-frontend'
     into 'src/main/resources/static'
@@ -99,4 +106,83 @@ bootJar {
     archiveVersion.set('1.0.0')
     archiveClassifier.set('')
     archiveFileName.set('setudock-1.0.0.jar')
+    // Legacy Windows-native containerd.exe (52 MB). The engine runs inside WSL with Linux
+    // binaries, and nothing loads this from the classpath.
+    exclude 'moby-binaries/**'
+}
+
+// ---------------------------------------------------------------------------
+// Windows desktop app: `gradlew packageApp` -> build/jpackage/SetuDock/SetuDock.exe
+// (bundles its own Java runtime, so users don't need Java installed).
+// `gradlew packageZip` additionally zips it for distribution.
+// ---------------------------------------------------------------------------
+// Override with -PappVersion=1.2.3 (the release workflow passes the tag's version)
+def appVersion = (findProperty('appVersion') ?: '1.0.0').toString()
+
+tasks.register('jpackageInput', Sync) {
+    dependsOn 'bootJar'
+    from bootJar.archiveFile
+    into layout.buildDirectory.dir('jpackage-input')
+}
+
+tasks.register('packageApp', Exec) {
+    group = 'distribution'
+    description = 'Builds the SetuDock Windows app image (SetuDock.exe + bundled Java runtime).'
+    dependsOn 'jpackageInput'
+
+    def jdkHome = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }
+        .get().metadata.installationPath
+    def outDir = layout.buildDirectory.dir('jpackage').get().asFile
+
+    doFirst {
+        // jpackage marks its .exe launchers read-only, which blocks deleting a previous build
+        if (outDir.exists()) {
+            fileTree(outDir).each { it.setWritable(true) }
+        }
+        delete outDir
+    }
+
+    executable jdkHome.file('bin/jpackage' + (org.gradle.internal.os.OperatingSystem.current().isWindows() ? '.exe' : '')).asFile
+    args '--type', 'app-image',
+         '--name', 'SetuDock',
+         '--app-version', appVersion,
+         '--vendor', 'SetuDock',
+         '--description', 'SetuDock - container engine manager',
+         '--icon', file('packaging/setudock.ico').absolutePath,
+         '--input', layout.buildDirectory.dir('jpackage-input').get().asFile.absolutePath,
+         '--main-jar', bootJar.archiveFileName.get(),
+         '--dest', outDir.absolutePath,
+         '--java-options', '-Dfile.encoding=UTF-8',
+         // Second launcher with a console window, for troubleshooting startup
+         '--add-launcher', "SetuDock-console=${file('packaging/console-launcher.properties').absolutePath}"
+}
+
+// `gradlew packageInstaller` -> build/dist/SetuDock-Setup-<version>.exe (needs Inno Setup 6.3+:
+// ISCC on PATH, the INNO_SETUP_ISCC env var, or a default install location).
+tasks.register('packageInstaller', Exec) {
+    group = 'distribution'
+    description = 'Builds the SetuDock Windows installer (Setup.exe) with Inno Setup.'
+    dependsOn 'packageApp'
+
+    def candidates = [
+        System.getenv('INNO_SETUP_ISCC'),
+        "${System.getenv('ProgramFiles(x86)')}\\Inno Setup 6\\ISCC.exe",
+        "${System.getenv('ProgramFiles')}\\Inno Setup 6\\ISCC.exe",
+        "${System.getenv('LOCALAPPDATA')}\\Programs\\Inno Setup 6\\ISCC.exe"
+    ].findAll { it != null && !it.startsWith('null') }
+    def iscc = candidates.find { new File(it).isFile() } ?: 'ISCC'
+
+    executable iscc
+    args "/DAppVersion=${appVersion}",
+         "/DSourceDir=${layout.buildDirectory.dir('jpackage/SetuDock').get().asFile.absolutePath}",
+         "/DOutputDir=${layout.buildDirectory.dir('dist').get().asFile.absolutePath}",
+         file('packaging/setudock.iss').absolutePath
+}
+
+tasks.register('packageZip', Zip) {
+    group = 'distribution'
+    dependsOn 'packageApp'
+    from layout.buildDirectory.dir('jpackage')
+    archiveFileName = "SetuDock-${appVersion}-windows-x64.zip"
+    destinationDirectory = layout.buildDirectory.dir('dist')
 }

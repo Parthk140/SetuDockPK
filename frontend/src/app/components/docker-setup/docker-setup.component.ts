@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, Output, EventEmitter, Optional } from '@angular/core';
+import { withApiToken } from '../../services/api-token';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { MatDialogRef } from '@angular/material/dialog';
@@ -96,6 +97,11 @@ export class DockerSetupComponent implements OnInit, OnDestroy {
           if (info.setupRequired === false) {
             this.setSetupComplete(true);
             this.checkDockerStatus();
+          } else if (info.wslAvailable && !this.setupInProgress && !this.setupError) {
+            // Start (or finish) Docker automatically - no click needed. If the backend is
+            // already starting the engine, this just waits for it and shows progress; on a
+            // fresh machine it runs the first-time setup. The button remains for retries.
+            this.startDockerSetup();
           }
 
           // Also fetch detailed status to drive UI visibility conditions
@@ -125,6 +131,14 @@ export class DockerSetupComponent implements OnInit, OnDestroy {
   }
 
   
+  /** Retry after an error: clears it and starts Docker again (joins a start already running). */
+  retrySetup() {
+    this.setupError = '';
+    this.setupComplete = false;
+    this.systemInfo = this.systemInfo ? { ...this.systemInfo, setupRequired: true, setuDockInstalled: false } : this.systemInfo;
+    this.startDockerSetup();
+  }
+
   startDockerSetup() {
     if (this.systemInfo?.setuDockInstalled || this.systemInfo?.setupRequired === false) {
       this.setupComplete = true;
@@ -159,7 +173,7 @@ export class DockerSetupComponent implements OnInit, OnDestroy {
   private connectToProgressUpdates(sessionId: string) {
     console.log('📡 Connecting to progress updates for session:', sessionId);
     
-    const eventSource = new EventSource(`/api/setup/progress/${sessionId}`);
+    const eventSource = new EventSource(withApiToken(`/api/setup/progress/${sessionId}`));
     let sseWorking = false;
     
     eventSource.onopen = (event) => {
@@ -269,7 +283,7 @@ export class DockerSetupComponent implements OnInit, OnDestroy {
       }
       
       // Poll the progress endpoint directly
-      this.http.get(`/api/setup/progress/${sessionId}`).subscribe({
+      this.http.get(`/api/setup/session/${sessionId}`).subscribe({
         next: (progress: any) => {
           console.log('📊 Polled progress update:', progress);
           
