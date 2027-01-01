@@ -512,7 +512,7 @@ public class BinaryResourceManager {
                 #!/bin/sh
                 # Docker daemon placeholder for development
                 echo "SetuDockPK: Starting Docker daemon placeholder..."
-                echo "Listening on tcp://0.0.0.0:2375"
+                echo "Listening on tcp://127.0.0.1:2375"
                 echo "Note: This is a development placeholder"
                 # Keep running to simulate daemon
                 while true; do sleep 30; done

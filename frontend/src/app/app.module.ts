@@ -1,7 +1,8 @@
-import { NgModule } from '@angular/core';
+import { NgModule, APP_INITIALIZER } from '@angular/core';
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { HttpClientModule } from '@angular/common/http';
+import { HttpClientModule, HTTP_INTERCEPTORS } from '@angular/common/http';
+import { ApiTokenInterceptor, loadApiToken } from './services/api-token';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { RouterModule, Routes } from '@angular/router';
 
@@ -151,7 +152,10 @@ const routes: Routes = [
     // Charts
     NgChartsModule
   ],
-  providers: [],
+  providers: [
+    { provide: APP_INITIALIZER, useFactory: loadApiToken, multi: true },
+    { provide: HTTP_INTERCEPTORS, useClass: ApiTokenInterceptor, multi: true }
+  ],
   bootstrap: [AppComponent]
 })
 export class AppModule { }

@@ -47,6 +47,12 @@
         <span class="status-text">
           {{ isConnected ? 'Connected' : (isConnecting ? 'Connecting...' : 'Disconnected') }}
         </span>
+        <button mat-icon-button class="refresh-connection"
+                (click)="refreshConnection()"
+                [disabled]="isConnecting"
+                [matTooltip]="isConnected ? 'Refresh' : 'Reconnect (starts Docker if needed)'">
+          <mat-icon [class.spinning]="isConnecting">refresh</mat-icon>
+        </button>
       </div>
 
       <!-- Theme Toggle -->

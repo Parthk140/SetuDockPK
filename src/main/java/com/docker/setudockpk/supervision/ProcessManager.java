@@ -688,7 +688,7 @@ public class ProcessManager {
     
             String configContent = String.format("""
                 {
-                  "hosts": ["tcp://0.0.0.0:2375", "unix:///var/run/docker.sock"],
+                  "hosts": ["tcp://127.0.0.1:2375", "unix:///var/run/docker.sock"],
                   "data-root": "%s/docker",
                   "exec-root": "/var/run/setudockpk",
                   "pidfile": "/var/run/setudockpk/dockerd.pid",

@@ -40,7 +40,7 @@ public class WindowsWSL2PlatformManager implements PlatformManager {
     @Override
 public String getDockerSocket() {
     // For WSL2, Docker daemon listens on TCP port 2375
-    return "tcp://0.0.0.0:2375";
+    return "tcp://127.0.0.1:2375";
 }
 
     @Override
@@ -68,15 +68,12 @@ public String getDockerSocket() {
                 return false;
             }
             
-            // Detect available WSL distributions
-            String wslDistro = detectWSLDistribution();
-            if (wslDistro == null) {
-                log.warn("No WSL distribution found - will use Windows-native fallback");
-                return false;
-            }
-            
-            detectedWSLDistro = wslDistro;
-            log.info("Windows WSL2 prerequisites check passed - using distro: {}", wslDistro);
+            // SetuDock always runs its own distro ("SetuDockPK", created by first-time setup), so
+            // there's nothing to detect. The old `wsl -l` scan picked whatever distro came first,
+            // timed out (10s) while WSL was booting, and then wrongly put the app in "degraded
+            // mode", which skipped starting Docker.
+            detectedWSLDistro = "SetuDockPK";
+            log.info("Windows WSL2 prerequisites check passed - using distro: {}", detectedWSLDistro);
             return true;
             
         } catch (Exception e) {
@@ -100,20 +97,10 @@ public String getDockerSocket() {
                 return;
             }
             
-            // Install WSL2 if not present
-            if (!isWSL2Installed()) {
-                installWSL2();
-            }
-            
-            // Detect and setup WSL distribution
-            String wslDistro = detectWSLDistribution();
-            if (wslDistro == null) {
-                log.warn("No WSL distribution found - installing Ubuntu as default");
-                installUbuntu();
-                wslDistro = "Ubuntu";
-            }
-            detectedWSLDistro = wslDistro;
-            
+            // No distro detection or Ubuntu install here: SetuDock uses its own "SetuDockPK"
+            // distro (created by first-time setup). The old `wsl -l` scan cost up to 10s per
+            // start and, if it timed out, tried `wsl --install -d Ubuntu`.
+
             // Setup WSL2 environment
             setupWSL2Environment();
             
@@ -161,7 +148,7 @@ public String getDockerSocket() {
     public boolean isProcessRunning(String processName) {
         try {
             String distro = detectedWSLDistro != null ? detectedWSLDistro : "Ubuntu";
-            Process process = Runtime.getRuntime().exec("wsl -d " + distro + " -u root -- pgrep -f " + processName);
+            Process process = Runtime.getRuntime().exec("wsl -d " + distro + " -u root -- pidof " + processName);
             boolean finished = process.waitFor(5, TimeUnit.SECONDS);
             int exitCode = finished ? process.exitValue() : -1;
             return exitCode == 0;
@@ -334,25 +321,19 @@ public String getDockerSocket() {
             return;
         }
         
-        try {
-            // Forward Docker API port
-            Process dockerForward = Runtime.getRuntime().exec(
-                "netsh interface portproxy add v4tov4 listenport=2375 listenaddress=0.0.0.0 connectport=2375 connectaddress=localhost"
-            );
-            dockerForward.waitFor(10, TimeUnit.SECONDS);
-            
-            // Forward containerd API port
-            Process containerdForward = Runtime.getRuntime().exec(
-                "netsh interface portproxy add v4tov4 listenport=2376 listenaddress=0.0.0.0 connectport=2376 connectaddress=localhost"
-            );
-            containerdForward.waitFor(10, TimeUnit.SECONDS);
-            
-            log.info("Port forwarding configured");
-            
-        } catch (Exception e) {
-            log.error("Failed to setup port forwarding", e);
-            throw new RuntimeException("Port forwarding setup failed", e);
+        // No netsh portproxy: dockerd binds 127.0.0.1 inside WSL and WSL2 localhost
+        // forwarding exposes it on Windows 127.0.0.1 only. Listening on 0.0.0.0 here
+        // would hand the unauthenticated Docker API (root access) to the whole LAN.
+        // Remove any wide-open rules created by older versions.
+        for (String port : new String[]{"2375", "2376"}) {
+            try {
+                new ProcessBuilder("netsh", "interface", "portproxy", "delete", "v4tov4",
+                    "listenport=" + port, "listenaddress=0.0.0.0").start().waitFor(5, TimeUnit.SECONDS);
+            } catch (Exception e) {
+                log.debug("portproxy cleanup for {} failed: {}", port, e.getMessage());
+            }
         }
+        log.info("Using WSL2 localhost forwarding for Docker API (127.0.0.1 only)");
     }
     
     private int executeWSLCommand(String command) throws IOException, InterruptedException {

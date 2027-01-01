@@ -1,4 +1,4 @@
-import { Component, OnInit } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { DockerService } from './services/docker.service';
@@ -12,7 +12,8 @@ import { Observable } from 'rxjs';
   templateUrl: './app.component.html',
   styleUrls: ['./app.component.scss']
 })
-export class AppComponent implements OnInit {
+export class AppComponent implements OnInit, OnDestroy {
+  private statusTimer: any;
   title = 'SetuDock - Docker Desktop Alternative';
   containers: Container[] = [];
   runningContainers = 0;
@@ -44,6 +45,7 @@ export class AppComponent implements OnInit {
 
     // Check Docker connection status
     this.checkConnectionStatus();
+    this.statusTimer = setInterval(() => this.checkConnectionStatus(true), 10000);
   }
 
   navigateTo(path: string): void {
@@ -58,39 +60,56 @@ export class AppComponent implements OnInit {
     this.themeService.toggleTheme();
   }
 
-  checkConnectionStatus(): void {
-    // First check if setup is required
-    this.isConnecting = true;
-    
-    // Check system info to see if setup is required
-    this.http.get('/api/docker/system-info').subscribe(
-      (systemInfo: any) => {
-        if (systemInfo.setupRequired) {
-          // Setup required - don't try to connect to Docker
-          this.isConnected = false;
-          this.isConnecting = false;
-          console.log('🔍 App: Setup required, not checking Docker status');
-        } else {
-          // Setup not required - check Docker status
-          this.dockerService.getDockerStatus().subscribe(
-            (status: any) => {
-              this.isConnected = status.dockerReady;
-              this.isConnecting = false;
-            },
-            (error: any) => {
-              this.isConnected = false;
-              this.isConnecting = false;
-            }
-          );
+  /**
+   * Updates the header status. Runs on load and every 10s (quietly), so the indicator follows
+   * Docker coming up or going down instead of being decided once at page load.
+   */
+  checkConnectionStatus(quiet = false): void {
+    if (!quiet) {
+      this.isConnecting = true;
+    }
+    this.http.get<any>('/api/setup/status').subscribe({
+      next: (s) => {
+        const wasConnected = this.isConnected;
+        this.isConnected = s.setupRequired === false;
+        this.isConnecting = !this.isConnected && !!s.setupInProgress;
+        if (this.isConnected && !wasConnected) {
+          this.dockerService.refreshData();
         }
       },
-      (error: any) => {
-        // If system info fails, assume setup is required
+      error: () => {
         this.isConnected = false;
         this.isConnecting = false;
-        console.log('⚠️ App: Could not check system info, assuming setup required');
       }
-    );
+    });
+  }
+
+  /** Refresh button: re-checks, and if Docker isn't answering, (re)starts the engine. */
+  refreshConnection(): void {
+    if (this.isConnecting) {
+      return;
+    }
+    this.isConnecting = true;
+    this.http.get<any>('/api/setup/status').subscribe({
+      next: (s) => {
+        if (s.setupRequired === false) {
+          this.isConnected = true;
+          this.isConnecting = false;
+          this.dockerService.refreshData();
+          return;
+        }
+        // Not answering: start Docker (joins a start that's already running)
+        this.http.post('/api/setup/start', {}).subscribe({
+          next: () => this.checkConnectionStatus(true),
+          error: () => { this.isConnecting = false; }
+        });
+      },
+      error: () => { this.isConnecting = false; }
+    });
+  }
+
+  ngOnDestroy(): void {
+    clearInterval(this.statusTimer);
   }
 
   confirmShutdown(): void {

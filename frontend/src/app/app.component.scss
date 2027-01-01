@@ -95,7 +95,29 @@
     padding: 8px 12px;
     border-radius: 20px;
     background-color: var(--hover-bg);
-    
+
+    .refresh-connection {
+      width: 28px;
+      height: 28px;
+      padding: 2px;
+      margin: -6px -6px -6px 0;
+      line-height: 24px;
+
+      mat-icon {
+        font-size: 20px;
+        width: 20px;
+        height: 20px;
+      }
+
+      .spinning {
+        animation: connection-spin 1s linear infinite;
+      }
+    }
+
+    @keyframes connection-spin {
+      to { transform: rotate(360deg); }
+    }
+
     .status-dot {
       width: 8px;
       height: 8px;

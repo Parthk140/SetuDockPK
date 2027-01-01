@@ -17,7 +17,6 @@ import java.util.Map;
 @Slf4j
 @RestController
 @RequestMapping("/api/docker")
-@CrossOrigin(origins = "*")
 public class DockerApiController {
 
     @Autowired

@@ -20,7 +20,6 @@ import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/system")
-@CrossOrigin(origins = "*")
 public class SystemController {
 
     private static final Logger log = LoggerFactory.getLogger(SystemController.class);

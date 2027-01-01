@@ -2,6 +2,7 @@ package com.docker.setudockpk;
 
 import com.docker.setudockpk.service.SetuDockPKCoreService;
 import com.docker.setudockpk.service.DockerApiService;
+import com.docker.setudockpk.service.EngineBootstrap;
 import com.docker.setudockpk.service.WSLDistroSetupService;
 import com.docker.setudockpk.util.WebUrlUtil;
 import org.springframework.boot.SpringApplication;
@@ -12,8 +13,12 @@ import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import java.awt.Desktop;
-import java.net.URI;
+import com.docker.setudockpk.desktop.AppPaths;
+import com.docker.setudockpk.desktop.NativeWindow;
+import com.docker.setudockpk.desktop.DesktopShell;
+import com.docker.setudockpk.desktop.SingleInstance;
+
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
@@ -33,23 +38,44 @@ public class SetuDockWebApplication {
     @Autowired
     private WSLDistroSetupService wslDistroSetupService;
 
+    @Autowired
+    private DesktopShell desktopShell;
+
+    /** Start without opening the window (e.g. "start with Windows"); the tray icon still appears. */
+    private static boolean openWindowOnStart = true;
+
     public static void main(String[] args) {
+        openWindowOnStart = !Arrays.asList(args).contains("--background");
+
+        // One instance per user: a second launch just shows the running instance's window.
+        if (!SingleInstance.tryAcquire()) {
+            SingleInstance.requestShow();
+            return;
+        }
+        SingleInstance.clearPort(); // drop a stale port left by a crashed run
+
+        // Installed apps live in a read-only folder; keep logs in the per-user app folder.
+        // A system property wins over application.properties.
+        System.setProperty("logging.file.name", AppPaths.logFile().toString());
+
+        // Show the app window right away (with a "Starting..." screen) instead of making the
+        // user wait for the server to boot.
+        NativeWindow.start(openWindowOnStart);
+
+        // Start the Docker engine now, in parallel with the server booting (it doesn't need
+        // Spring). Boots WSL too. The full start later waits for this and only steps in if it
+        // failed. Does nothing harmful if the distro isn't installed yet.
+        EngineBootstrap.startAsync();
+
         log.info(" Starting SetuDock Web Application...");
-        
-        // Settings will be loaded when needed via the SettingsService
-        
-        // Configure Spring Boot properties
+
         SpringApplication app = new SpringApplication(SetuDockWebApplication.class);
+        app.setHeadless(false); // needed for the tray icon
         Map<String, Object> defaults = new HashMap<>();
         defaults.put("server.address", "127.0.0.1");
         defaults.put("server.port", "0"); // Use dynamic port to avoid conflicts
-        
-        // AI settings will be configured via the Settings API endpoints
-        
         app.setDefaultProperties(defaults);
-        log.info("⚙ Spring Boot properties configured");
-        
-        // Start the application
+
         app.run(args);
     }
     
@@ -68,14 +94,17 @@ public class SetuDockWebApplication {
                     log.warn(" SetuDockPK services failed to start - running in UI-only mode");
                     log.info(" Docker functionality will be limited until WSL2 is properly configured");
                     log.info(" You can still access the UI and configure settings");
+                    desktopShell.setStatus("Docker engine failed to start (see logs)");
                 } else {
                     log.info(" SetuDockPK services started successfully");
+                    desktopShell.setStatus("Docker engine running");
                 }
             } else {
                 log.info(" SetuDockPK WSL distro not found - setup required");
                 log.info(" Click 'Start Setup' in the UI to initialize WSL distro");
                 log.info(" Running in UI-only mode until setup is completed");
                 log.info(" Docker API service will remain uninitialized until setup is completed");
+                desktopShell.setStatus("setup required - open SetuDock to finish");
                 return; // Skip Docker API initialization when distro doesn't exist
             }
             
@@ -102,6 +131,7 @@ public class SetuDockWebApplication {
         } catch (Exception e) {
             log.error(" Failed to initialize SetuDockPK: {}", e.getMessage());
             log.warn(" Running in UI-only mode - Docker functionality limited");
+            desktopShell.setStatus("Docker engine failed to start (see logs)");
             log.info(" SetuDockPK UI is still available at: {}", baseUrl);
         }
     }
@@ -126,53 +156,14 @@ public class SetuDockWebApplication {
         
         log.info(" SetuDock Web Application is running!");
         log.info("📍 Server URL: {}", baseUrl);
-        log.info(" Frontend URL: {}/frontend", baseUrl);
-        
-        // Open browser automatically (only in web context)
-        if (context instanceof ServletWebServerApplicationContext) {
-            openBrowser(baseUrl);
+
+        // Tray icon + app window (only in a real web context, not tests)
+        if (context instanceof ServletWebServerApplicationContext webContext) {
+            desktopShell.start(baseUrl, webContext.getWebServer().getPort(), openWindowOnStart);
+            desktopShell.setStatus("starting Docker engine...");
         }
-        
+
         // Initialize SetuDockPK after application is ready
         initializeSetuDockPK(context, baseUrl);
-    }
-    
-    private void openBrowser(String url) {
-        try {
-            log.info(" Opening browser to: {}", url);
-            
-            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                Desktop.getDesktop().browse(new URI(url));
-                log.info(" Browser opened successfully");
-            } else {
-                log.warn(" Desktop browse not supported, please open manually: {}", url);
-                // Fallback for systems without desktop support
-                openBrowserFallback(url);
-            }
-        } catch (Exception e) {
-            log.error(" Failed to open browser automatically", e);
-            log.info(" Please open your browser and navigate to: {}", url);
-        }
-    }
-    
-    private void openBrowserFallback(String url) {
-        try {
-            String os = System.getProperty("os.name").toLowerCase();
-            String command;
-            
-            if (os.contains("win")) {
-                command = "cmd /c start " + url;
-            } else if (os.contains("mac")) {
-                command = "open " + url;
-            } else {
-                command = "xdg-open " + url;
-            }
-            
-            Runtime.getRuntime().exec(command);
-            log.info(" Browser opened using fallback method");
-        } catch (Exception e) {
-            log.error(" Fallback browser opening failed", e);
-            log.info(" Please manually open: {}", url);
-        }
     }
 }

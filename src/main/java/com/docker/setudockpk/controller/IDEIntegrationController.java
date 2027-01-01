@@ -14,7 +14,6 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/ide")
-@CrossOrigin(origins = "*")
 public class IDEIntegrationController {
     
     @Autowired
